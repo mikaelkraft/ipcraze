@@ -1,0 +1,112 @@
+# Render Blueprint for IPcraze All-in-One Control Plane + Rotating Proxy Pool API
+# Deploy free ($0/mo) on Render + Neon PostgreSQL: https://dashboard.render.com/blueprints
+# Persistence: Set DATABASE_URL to your Neon pooled PostgreSQL URL so all tenants, keys,
+# billing plans, and config survive restarts/redeploys automatically at $0/mo.
+# Keep-Awake: Built-in self-pinger (via RENDER_EXTERNAL_URL) + external cron (FastCron / cron-job.org)
+# hitting /api/v1/cron?mode=ping every 10 min keeps Render Free warm 24/7 (preventing 15m idle sleep).
+
+services:
+  - type: web
+    name: ipcraze
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Recommended: Neon PostgreSQL connection string (postgres://user:pass@ep-...neon.tech/neondb?sslmode=require)
+      - key: DATABASE_URL
+        sync: false
+      # Required: Set a strong random secret for Master Admin access in Render Dashboard
+      - key: PROXY_POOL_API_KEY
+        sync: false
+      # Recommended: Separate AES-256-GCM secret for encrypted passcode vaults
+      - key: PASSCODE_VAULT_SECRET
+        sync: false
+      # Recommended: Dedicated secret header (X-Cron-Secret) for external cron keep-alive & sweeps
+      - key: CRON_SECRET
+        sync: false
+      # Optional: Override public URL (Render also injects RENDER_EXTERNAL_URL automatically)
+      - key: APP_URL
+        sync: false
+      # Keep-Awake self-pinger (pings RENDER_EXTERNAL_URL/api/health every 10 min)
+      - key: KEEP_AWAKE_ENABLED
+        value: "true"
+      - key: KEEP_AWAKE_INTERVAL_SEC
+        value: "600"
+      # Core access & anti-bypass defaults (also toggleable live inside the Admin UI)
+      - key: TENANT_MODE
+        value: team
+      - key: POOL_VISIBILITY
+        value: admin_only
+      - key: CHARGE_FOR_TEAM_MODE
+        value: "false"
+      - key: TEAM_PRICE_MONTHLY
+        value: "2.00"
+      - key: TEAM_PRICE_YEARLY
+        value: "20.00"
+      - key: TEAM_CURRENCY
+        value: USD
+      - key: PLAN_GRACE_DAYS
+        value: "3"
+      - key: PAYMENT_PROVIDERS
+        value: stripe,paypal,flutterwave
+      - key: INACTIVE_TTL_DAYS
+        value: "90"
+      - key: AUTO_EVICT_INACTIVE
+        value: "true"
+      - key: EXPOSE_SOURCES
+        value: "false"
+      - key: ECHO_URL
+        value: https://api.ipify.org?format=json
+      - key: ECHO_VALIDATION_MODE
+        value: auto
+      - key: VALIDATION_TIMEOUT_SEC
+        value: "4.0"
+      - key: MAX_CONCURRENCY
+        value: "35"
+      - key: MIN_POOL_SIZE
+        value: "12"
+      - key: MAX_POOL_SIZE
+        value: "150"
+      - key: TENANT_RPM_LIMIT
+        value: "120"
+      - key: ALLOW_PRIVATE_RELAY
+        value: "false"
+      # Optional Resend API credentials for sending Admin Outbox emails
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_EMAIL
+        sync: false
+      # Optional payment gateway credentials (configure only the provider(s) you enable)
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: PAYPAL_CLIENT_ID
+        sync: false
+      - key: PAYPAL_CLIENT_SECRET
+        sync: false
+      - key: PAYPAL_WEBHOOK_ID
+        sync: false
+      - key: PAYPAL_MODE
+        value: sandbox
+      - key: FLUTTERWAVE_CLIENT_ID
+        sync: false
+      - key: FLUTTERWAVE_CLIENT_SECRET
+        sync: false
+      - key: FLUTTERWAVE_SECRET_HASH
+        sync: false
+      - key: FLUTTERWAVE_MODE
+        value: sandbox
+      - key: FLUTTERWAVE_BASE_URL
+        sync: false
+      # Optional Telegram & Discord low-pool alert credentials
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: DISCORD_WEBHOOK_URL
+        sync: false

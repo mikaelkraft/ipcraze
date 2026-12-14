@@ -1,0 +1,183 @@
+# IPcraze
+
+Self-hosted, high-concurrency rotating proxy pool microservice and web control plane by **[Mikael Kraft](https://x.com/mikaelkraft)** (`github.com/mikaelkraft/ipcraze`).
+
+IPcraze aggregates public or private upstream proxies (`http`, `https`, `socks4`, `socks5`), validates connectivity, exit IP, and anonymity concurrently against an echo endpoint, serves latency-weighted leases and single-call failovers, exposes a drop-in HTTP/HTTPS `CONNECT` forward proxy port (`:8080`), persists state across restarts, and ships with a Next.js management dashboard.
+
+---
+
+## Key Capabilities
+
+- **Dual Runtime Architecture**
+  - **Python FastAPI Backend (`proxy_service/ipcraze`)**: High-concurrency `asyncio` + `aiohttp` + `aiohttp-socks` scraping/validation, WAL-mode SQLite persistence (`data/ipcraze.db`), background health sweeper, and drop-in HTTP/HTTPS `CONNECT` forward proxy gateway (`:8080`).
+  - **Next.js Control Plane (`app/`, `components/`, `lib/`)**: Full management UI plus a built-in Node.js runtime engine (`/api/v1/*`) with atomic JSON state persistence (`.data/ipcraze-state.json`) when running standalone.
+- **Security, Multi-Tenancy & Optional Paid Team Mode**
+  - **Personal & Team Modes**: Master `PROXY_POOL_API_KEY` admin lock + optional self-service `User ID + Passcode` tenant key minting/rotation (`ipc_...`) with automatic 1–90 day zero-response inactivity cleanup.
+  - **Toggleable Paid Team Mode (`CHARGE_FOR_TEAM_MODE=false` by default)**: Self-hosters and forkers start completely free. Hosted operators can flip `CHARGE_FOR_TEAM_MODE=true` (via `.env` or Admin UI), set monthly/yearly prices (e.g. `$2/mo`, `$20/yr`), enable any combination of **Stripe**, **PayPal (Orders v2)**, and **Flutterwave v4**, and automatically enforce a **3-day renewal grace period** before pausing expired keys.
+  - **Zero-Database CSV Ledger + Google Drive & Gmail Recovery**: Every key issuance, renewal, rotation, or eviction updates a formula-safe local CSV ledger (`ipcraze-users.csv`, `0600` permissions) with AES-256-GCM encrypted passcode vaults (never plaintext passcodes). Admins can sync the CSV to Google Drive (`IPcraze/ipcraze-users.csv`) and email one-time `ipr_...` recovery tokens or dual forgotten-passcode reinstatements (15-minute signed link + 6-character reset code) via Admin Gmail.
+  - **SSRF Defense**: Async DNS resolution + IP/CIDR blocklists block private, loopback, link-local, CGNAT, and cloud metadata destinations.
+  - **Per-Tenant Rate Limiting**: Bounded LRU sliding-window RPM limits returning `HTTP 429` + `Retry-After`.
+- **Proxy Routing & Observability**
+  - Sticky exit sessions (`session_id` / `session-<id>:<key>`), 3s cooldown fairness, `user:pass@host:port` credential masking, anonymity classification (`elite`, `anonymous`, `transparent`), country tags, Prometheus `/metrics` (`ipcraze_*`), and Telegram/Discord low-pool alerts.
+
+---
+
+## Install as a Python Package (`pip install`)
+
+Install **IPcraze** directly from GitHub (`mikaelkraft/ipcraze`), PyPI (once published), or a local clone:
+
+```bash
+# Install directly from GitHub
+pip install "git+https://github.com/mikaelkraft/ipcraze.git"
+
+# Install with optional dev/test extras
+pip install "ipcraze[dev] @ git+https://github.com/mikaelkraft/ipcraze.git"
+
+# Or from PyPI (once published)
+pip install ipcraze
+pip install "ipcraze[all]"
+
+# Or from a local clone (root or ./proxy_service)
+pip install -e ".[dev]"
+```
+
+### Run via CLI
+
+```bash
+# Start REST API (:8000) + Forward Proxy Gateway (:8080)
+ipcraze --host 0.0.0.0 --port 8000
+
+# Or load a specific .env file
+ipcraze serve --host 127.0.0.1 --port 8000 --env-file ./proxy_service/.env
+
+# Module invocation also works
+python -m ipcraze --port 8000
+```
+
+> Always run **1 worker** (`ipcraze` enforces `workers=1`) so rotation cursors, sticky session bindings, and per-tenant rate buckets stay unified in process memory while SQLite persists pool state.
+
+### Embed in Python
+
+```python
+from ipcraze import ProxyPoolManager, Settings, app
+
+cfg = Settings(proxy_pool_api_key="ipc_admin_replace_with_secret", tenant_mode="team")
+manager = ProxyPoolManager(cfg)
+```
+
+---
+
+## Guide for Forkers
+
+Forking **[`mikaelkraft/ipcraze`](https://github.com/mikaelkraft/ipcraze)** to run or customize your own instance? Follow these steps:
+
+### 1. Fork & Clone
+
+```bash
+git clone https://github.com/<your-username>/ipcraze.git
+cd ipcraze
+```
+
+### 2. Repository Layout
+
+```text
+.
+├── pyproject.toml           # Root PEP 621 pip package definition (`ipcraze`)
+├── app/                     # Next.js App Router pages & /api/v1/* Node runtime routes
+├── components/              # React Control Plane UI components
+├── lib/                     # Node.js ProxyPoolEngine & shared TypeScript types
+├── public/                  # Static SVG brand assets (ipcraze-logo*.svg)
+├── proxy_service/
+│   ├── pyproject.toml       # Standalone FastAPI package definition (`ipcraze`)
+│   ├── ipcraze/             # Python FastAPI app, pool engine, gateway, SQLite store, alerts
+│   ├── tests/               # pytest async unit tests
+│   └── Dockerfile           # Single-worker container exposing :8000 (API) and :8080 (Proxy)
+├── .env.example             # Root Next.js environment template
+└── proxy_service/.env.example
+```
+
+### 3. Configure Your Own Environment Files
+
+Never reuse secrets from another deployment. Copy the example templates and generate a fresh `PROXY_POOL_API_KEY`:
+
+```bash
+cp .env.example .env
+cp proxy_service/.env.example proxy_service/.env
+```
+
+Generate a strong key:
+
+```bash
+python3 -c 'import secrets; print("ipc_admin_" + secrets.token_hex(24))'
+```
+
+Set identical `PROXY_POOL_API_KEY` values in both `.env` and `proxy_service/.env` if connecting the Next.js frontend to the standalone Python backend. Key settings to review in your fork:
+
+- `TENANT_MODE`: `"personal"` (master key only) or `"team"` (allow users to mint `ipc_...` keys).
+- `CHARGE_FOR_TEAM_MODE`: `"false"` by default so forkers and `pip install ipcraze` self-hosters run free; set `"true"` to require monthly/yearly checkout on your hosted server.
+- `TEAM_PRICE_MONTHLY` / `TEAM_PRICE_YEARLY` / `TEAM_CURRENCY` / `PLAN_GRACE_DAYS`: Subscription pricing (default `$2.00/mo`, `$20.00/yr`, `USD`, `3`-day renewal grace period before auto-pause).
+- `PAYMENT_PROVIDERS`: Comma-separated list of enabled gateways (`stripe,paypal,flutterwave`) — configure only the provider keys you want (`STRIPE_SECRET_KEY`/`STRIPE_WEBHOOK_SECRET`, `PAYPAL_CLIENT_ID`/`PAYPAL_CLIENT_SECRET`/`PAYPAL_WEBHOOK_ID`, `FLUTTERWAVE_CLIENT_ID`/`FLUTTERWAVE_CLIENT_SECRET`/`FLUTTERWAVE_SECRET_HASH` for Flutterwave v4 OAuth 2.0).
+- `USERS_CSV_PATH` & `PASSCODE_VAULT_SECRET`: Local zero-database user CSV ledger path (default `.data/ipcraze-users.csv` / `data/ipcraze-users.csv`) and 32+ char vault secret used to encrypt passcodes before writing to CSV.
+- `INACTIVE_TTL_DAYS` / `AUTO_EVICT_INACTIVE`: Auto-prune unused zero-response tenant keys (1–90 days).
+- `CORS_ORIGINS`: Set to your deployed frontend origin (e.g. `https://app.yourdomain.com`).
+- `STATE_DB_PATH` / `STATE_FILE_PATH`: SQLite path (`data/ipcraze.db`) or Node JSON path (`.data/ipcraze-state.json`).
+- `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` and/or `DISCORD_WEBHOOK_URL`: Optional low-pool alert channels.
+
+### 4. Run Locally for Development
+
+**Terminal 1 — Python FastAPI Microservice (`:8000` API + `:8080` Forward Proxy):**
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+pytest -v
+ipcraze --host 127.0.0.1 --port 8000 --reload
+```
+
+**Terminal 2 — Next.js Control Plane (`:3000`):**
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000`. By default the UI talks to its built-in `/api/v1/*` routes; to drive the Python backend instead, open **FastAPI Deployment** and connect `http://127.0.0.1:8000/v1`.
+
+### 5. Verification Before Pushing to Your Fork
+
+```bash
+# Frontend typecheck, build & ESLint
+npm run lint
+npm run build
+
+# Backend async test suite
+pytest -v
+```
+
+### 6. Docker Build (Backend)
+
+```bash
+docker build -t ipcraze-fastapi ./proxy_service
+docker run -d \
+  --name ipcraze-api \
+  -p 8000:8000 -p 8080:8080 \
+  -v ipcraze_data:/app/data \
+  --env-file ./proxy_service/.env \
+  ipcraze-fastapi
+```
+
+---
+
+## Frameworks & Tech Stack
+
+- **Frontend**: Next.js 15 (App Router), React 19, TypeScript 5, Tailwind CSS v4, Motion (`motion/react`), Lucide React (`lucide-react`), ESLint 9.
+- **Backend (`proxy_service/`)**: Python 3.10+, FastAPI, Uvicorn, Pydantic v2 & Pydantic Settings, `aiohttp`, `aiohttp-socks`, `asyncio`, SQLite (stdlib `sqlite3` WAL mode), `pytest` + `pytest-asyncio` + `httpx`.
+- **Built-in Node.js Fallback Runtime (`lib/proxy-pool-engine.ts`)**: Native `node:net`, `node:tls`, `node:dns/promises`, `node:crypto`, `node:fs`.
+
+---
+
+## License & Attribution
+
+Copyright (c) 2026 **Mikael Kraft** ([`https://x.com/mikaelkraft`](https://x.com/mikaelkraft) · [`https://github.com/mikaelkraft/ipcraze`](https://github.com/mikaelkraft/ipcraze)).
+
+Released under the [MIT License](./LICENSE). Any fork, redistribution, or deployment of modified or unmodified copies must preserve the copyright notice and attribution to **Mikael Kraft (`https://x.com/mikaelkraft`)**.

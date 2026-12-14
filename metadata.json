@@ -1,0 +1,6 @@
+{
+  "name": "IPcraft",
+  "description": "Self-hosted rotating proxy pool microservice in Python FastAPI with concurrent echo validation, latency-weighted rotation, instant eviction, and Next.js control plane.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

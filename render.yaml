@@ -22,6 +22,9 @@ services:
       # Required: Set a strong random secret for Master Admin access in Render Dashboard
       - key: PROXY_POOL_API_KEY
         sync: false
+      # Optional: Short admin login credential in user:pw format (e.g. admin:YourShortPw)
+      - key: ADMIN_LOGIN
+        sync: false
       # Recommended: Separate AES-256-GCM secret for encrypted passcode vaults
       - key: PASSCODE_VAULT_SECRET
         sync: false

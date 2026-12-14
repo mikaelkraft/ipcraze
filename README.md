@@ -10,11 +10,11 @@ IPcraze aggregates public or private upstream proxies (`http`, `https`, `socks4`
 
 - **Dual Runtime Architecture**
   - **Python FastAPI Backend (`proxy_service/ipcraze`)**: High-concurrency `asyncio` + `aiohttp` + `aiohttp-socks` scraping/validation, WAL-mode SQLite persistence (`data/ipcraze.db`), background health sweeper, and drop-in HTTP/HTTPS `CONNECT` forward proxy gateway (`:8080`).
-  - **Next.js Control Plane (`app/`, `components/`, `lib/`)**: Full management UI plus a built-in Node.js runtime engine (`/api/v1/*`) with atomic JSON state persistence (`.data/ipcraze-state.json`) when running standalone.
+  - **Next.js Control Plane (`app/`, `components/`, `lib/`)**: Full management UI plus a built-in Node.js runtime engine (`/api/v1/*`) with automatic **Neon PostgreSQL** persistence (`DATABASE_URL`, with `.data/ipcraze-state.json` local fallback) and split Cloudflare Pages (`pages.dev`) + Render hosting support.
 - **Security, Multi-Tenancy & Optional Paid Team Mode**
-  - **Personal & Team Modes**: Master `PROXY_POOL_API_KEY` admin lock + optional self-service `User ID + Passcode` tenant key minting/rotation (`ipc_...`) with automatic 1–90 day zero-response inactivity cleanup.
+  - **Personal & Team Modes**: Master `PROXY_POOL_API_KEY` (plus optional shorter `ADMIN_LOGIN` in `user:pw` format) admin lock + optional self-service `User ID + Passcode` tenant key minting/rotation (`ipc_...`) with automatic 1–90 day zero-response inactivity cleanup.
   - **Toggleable Paid Team Mode (`CHARGE_FOR_TEAM_MODE=false` by default)**: Self-hosters and forkers start completely free. Hosted operators can flip `CHARGE_FOR_TEAM_MODE=true` (via `.env` or Admin UI), set monthly/yearly prices (e.g. `$2/mo`, `$20/yr`), enable any combination of **Stripe**, **PayPal (Orders v2)**, and **Flutterwave v4**, and automatically enforce a **3-day renewal grace period** before pausing expired keys.
-  - **Zero-Database CSV Ledger + Google Drive & Gmail Recovery**: Every key issuance, renewal, rotation, or eviction updates a formula-safe local CSV ledger (`ipcraze-users.csv`, `0600` permissions) with AES-256-GCM encrypted passcode vaults (never plaintext passcodes). Admins can sync the CSV to Google Drive (`IPcraze/ipcraze-users.csv`) and email one-time `ipr_...` recovery tokens or dual forgotten-passcode reinstatements (15-minute signed link + 6-character reset code) via Admin Gmail.
+  - **Neon PostgreSQL + CSV Ledger & Recovery**: Every key issuance, renewal, rotation, or eviction syncs automatically to Neon PostgreSQL (`DATABASE_URL`) and updates a formula-safe CSV ledger (`ipcraze-users.csv`, `0600` permissions) with AES-256-GCM encrypted passcode vaults (never plaintext passcodes). Admins can export/import CSV backups and dispatch one-time `ipr_...` recovery tokens or forgotten-passcode reinstatements via Resend API (`RESEND_API_KEY`) or manual outbox copy.
   - **SSRF Defense**: Async DNS resolution + IP/CIDR blocklists block private, loopback, link-local, CGNAT, and cloud metadata destinations.
   - **Per-Tenant Rate Limiting**: Bounded LRU sliding-window RPM limits returning `HTTP 429` + `Retry-After`.
 - **Proxy Routing & Observability**
@@ -166,6 +166,20 @@ docker run -d \
   ipcraze-fastapi
 ```
 
+### Publish to PyPI
+
+```bash
+pip install ".[publish]"
+python -m build
+twine check dist/*
+
+# Upload to TestPyPI first (optional)
+twine upload --repository testpypi dist/*
+
+# Upload to PyPI
+twine upload dist/*
+```
+
 ---
 
 ## Frameworks & Tech Stack
@@ -180,4 +194,4 @@ docker run -d \
 
 Copyright (c) 2026 **Mikael Kraft** ([`https://x.com/mikaelkraft`](https://x.com/mikaelkraft) · [`https://github.com/mikaelkraft/ipcraze`](https://github.com/mikaelkraft/ipcraze)).
 
-Released under the [MIT License](./LICENSE). Any fork, redistribution, or deployment of modified or unmodified copies must preserve the copyright notice and attribution to **Mikael Kraft (`https://x.com/mikaelkraft`)**.
+Released under the [MIT License](https://github.com/mikaelkraft/ipcraze/blob/main/LICENSE). Any fork, redistribution, or deployment of modified or unmodified copies must preserve the copyright notice and attribution to **Mikael Kraft (`https://x.com/mikaelkraft`)**.

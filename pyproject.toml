@@ -6,13 +6,26 @@ build-backend = "setuptools.build_meta"
 name = "ipcraze"
 version = "1.1.0"
 description = "Self-hosted high-concurrency rotating proxy pool microservice and HTTP/HTTPS CONNECT gateway."
-readme = "README.md"
-license = { file = "LICENSE" }
+readme = { file = "README.md", content-type = "text/markdown" }
+license = { text = "MIT" }
 requires-python = ">=3.10"
 authors = [
   { name = "Mikael Kraft" },
 ]
-keywords = ["proxy", "rotating-proxy", "ipcraze", "fastapi", "asyncio", "aiohttp", "socks5", "socks4"]
+maintainers = [
+  { name = "Mikael Kraft" },
+]
+keywords = [
+  "proxy",
+  "rotating-proxy",
+  "proxy-pool",
+  "ipcraze",
+  "fastapi",
+  "asyncio",
+  "aiohttp",
+  "socks5",
+  "socks4",
+]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Framework :: FastAPI",
@@ -23,7 +36,9 @@ classifiers = [
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Topic :: Internet :: Proxy Servers",
+  "Typing :: Typed",
 ]
 dependencies = [
   "fastapi>=0.115.0,<1.0.0",
@@ -40,6 +55,10 @@ dev = [
   "pytest-asyncio>=0.24.0,<1.0.0",
   "httpx>=0.27.2,<1.0.0",
 ]
+publish = [
+  "build>=1.2.2",
+  "twine>=6.0.0",
+]
 all = [
   "pytest>=8.3.0,<9.0.0",
   "pytest-asyncio>=0.24.0,<1.0.0",
@@ -48,6 +67,7 @@ all = [
 
 [project.urls]
 Homepage = "https://github.com/mikaelkraft/ipcraze"
+Documentation = "https://github.com/mikaelkraft/ipcraze/blob/main/HOSTING.md"
 Repository = "https://github.com/mikaelkraft/ipcraze"
 Issues = "https://github.com/mikaelkraft/ipcraze/issues"
 Author = "https://x.com/mikaelkraft"
@@ -55,9 +75,15 @@ Author = "https://x.com/mikaelkraft"
 [project.scripts]
 ipcraze = "ipcraze.cli:main"
 
+[tool.setuptools]
+include-package-data = true
+
 [tool.setuptools.packages.find]
 where = ["proxy_service"]
 include = ["ipcraze*"]
+
+[tool.setuptools.package-data]
+ipcraze = ["py.typed"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

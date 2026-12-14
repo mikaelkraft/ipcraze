@@ -978,7 +978,7 @@ export default function TenantsView({
                 {adminUnlocked ? 'Admin Access Verified' : 'Admin Access Locked'}
               </h2>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-2xl leading-relaxed">
-                Whoever holds the host&apos;s <span className="font-mono text-slate-700 dark:text-slate-200">PROXY_POOL_API_KEY</span> environment variable is the Master Admin who can switch Personal/Team mode, configure Paid Team Mode gateways, sync the CSV ledger to Google Drive, and dispatch Admin Gmail emails.
+                Whoever holds the host&apos;s <span className="font-mono text-slate-700 dark:text-slate-200">PROXY_POOL_API_KEY</span> or short <span className="font-mono text-slate-700 dark:text-slate-200">ADMIN_LOGIN</span> (<span className="font-mono">user:pw</span>) is the Master Admin who can switch Personal/Team mode, configure Paid Team Mode gateways, manage Neon PostgreSQL persistence, and dispatch Admin Outbox emails.
               </p>
             </div>
           </div>
@@ -1000,8 +1000,8 @@ export default function TenantsView({
               type="password"
               value={unlockInput}
               onChange={(e) => setUnlockInput(e.target.value)}
-              placeholder="Paste server PROXY_POOL_API_KEY..."
-              aria-label="Admin PROXY_POOL_API_KEY"
+              placeholder="Paste PROXY_POOL_API_KEY or short user:pw..."
+              aria-label="Admin PROXY_POOL_API_KEY or user:pw"
               className="h-9 flex-1 min-w-0 sm:min-w-[240px] rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 font-mono text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:bg-white dark:focus:bg-slate-900 focus:outline-none"
             />
             <button

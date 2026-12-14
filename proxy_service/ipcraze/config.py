@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     proxy_pool_api_key: str = Field(default="rp_dev_local_secret_key_change_me")
+    admin_login: str = Field(default="")
     cron_secret: str = Field(default="")
     echo_url: str = Field(default="https://api.ipify.org?format=json")
     echo_validation_mode: Literal["auto", "http", "https"] = Field(default="auto")

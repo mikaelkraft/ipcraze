@@ -175,6 +175,14 @@ function getAdminKey(): string {
   return process.env.PROXY_POOL_API_KEY || 'rp_dev_local_secret_key_change_me';
 }
 
+function getAdminLogin(): string {
+  const raw = (process.env.ADMIN_LOGIN || '').trim();
+  if (!raw || raw.length < 6) return '';
+  const colonIdx = raw.indexOf(':');
+  if (colonIdx <= 0 || colonIdx >= raw.length - 1) return '';
+  return raw;
+}
+
 function sha256Hex(value: string): string {
   return crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 }
@@ -1797,6 +1805,10 @@ class ProxyPoolEngine {
   authenticateToken(token: string, requireAdmin = false): AuthPrincipal | null {
     if (!token) return null;
     if (timingSafeEqualStr(token, getAdminKey())) {
+      return { role: 'admin', tenantId: null, name: 'admin' };
+    }
+    const adminLogin = getAdminLogin();
+    if (adminLogin && timingSafeEqualStr(token, adminLogin)) {
       return { role: 'admin', tenantId: null, name: 'admin' };
     }
     if (requireAdmin || this.tenantMode !== 'team') {

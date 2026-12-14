@@ -871,6 +871,16 @@ class ProxyPoolManager:
             return None
         if hmac.compare_digest(token, self._settings.proxy_pool_api_key):
             return AuthPrincipal(role="admin", tenant_id=None, name="admin")
+        admin_login = self._settings.admin_login.strip()
+        if (
+            admin_login
+            and len(admin_login) >= 6
+            and ":" in admin_login
+            and not admin_login.startswith(":")
+            and not admin_login.endswith(":")
+            and hmac.compare_digest(token, admin_login)
+        ):
+            return AuthPrincipal(role="admin", tenant_id=None, name="admin")
 
         if require_admin or self.tenant_mode != "team":
             return None

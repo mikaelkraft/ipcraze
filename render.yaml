@@ -81,10 +81,18 @@ services:
         value: "120"
       - key: ALLOW_PRIVATE_RELAY
         value: "false"
-      # Optional Resend API credentials for sending Admin Outbox emails
+      # Optional Transactional Email Delivery (configure Resend, Brevo, OR custom Email Webhook)
       - key: RESEND_API_KEY
         sync: false
       - key: RESEND_FROM_EMAIL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_WEBHOOK_URL
+        sync: false
+      - key: EMAIL_WEBHOOK_SECRET
         sync: false
       # Optional payment gateway credentials (configure only the provider(s) you enable)
       - key: STRIPE_SECRET_KEY

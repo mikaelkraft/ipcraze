@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPoolEngine } from '@/lib/proxy-pool-engine';
 import { getKeepAwakeStatus } from '@/lib/keep-awake';
+import { getEmailDeliveryStatus } from '@/lib/email-delivery';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,11 +28,13 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  const emailDelivery = getEmailDeliveryStatus();
   return NextResponse.json(
     {
       neon: engine.getNeonStatus(),
       keep_awake: getKeepAwakeStatus(),
-      resend_configured: Boolean(process.env.RESEND_API_KEY?.trim()),
+      resend_configured: emailDelivery.configured,
+      email_delivery: emailDelivery,
     },
     { status: 200, headers: { 'Cache-Control': 'no-store' } }
   );

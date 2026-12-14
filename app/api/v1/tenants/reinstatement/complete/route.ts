@@ -9,6 +9,8 @@ export async function POST(req: NextRequest) {
     reset_token?: string;
     reset_code?: string;
     new_passcode?: string;
+    regenerate_user_id?: boolean;
+    new_user_id?: string;
   };
 
   if (!body.new_passcode || body.new_passcode.length < 4) {
@@ -35,8 +37,21 @@ export async function POST(req: NextRequest) {
       resetToken: body.reset_token,
       resetCode: body.reset_code,
       newPasscode: body.new_passcode,
+      regenerateUserId: body.regenerate_user_id,
+      newUserId: body.new_user_id,
     });
-    return NextResponse.json(result, { status: 200 });
+    const delivery = result.email_queued
+      ? await engine.dispatchLatestEmailForUser(result.tenant.user_id)
+      : { sent: false, provider: null, error: null };
+    return NextResponse.json(
+      {
+        ...result,
+        email_sent: delivery.sent,
+        email_provider: delivery.provider,
+        email_error: delivery.error,
+      },
+      { status: 200 }
+    );
   } catch (err) {
     return NextResponse.json(
       { detail: err instanceof Error ? err.message : 'Reinstatement failed.' },

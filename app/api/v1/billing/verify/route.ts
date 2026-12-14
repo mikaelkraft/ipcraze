@@ -46,7 +46,18 @@ export async function POST(req: NextRequest) {
       body.reference || verified.metadataReference || '',
       verified
     );
-    return NextResponse.json(result, { status: 201 });
+    const delivery = result.email_queued
+      ? await engine.dispatchLatestEmailForUser(result.tenant.user_id)
+      : { sent: false, provider: null, error: null };
+    return NextResponse.json(
+      {
+        ...result,
+        email_sent: delivery.sent,
+        email_provider: delivery.provider,
+        email_error: delivery.error,
+      },
+      { status: 201 }
+    );
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Payment verification failed';
     const status = msg.includes('not completed') ? 402 : 400;

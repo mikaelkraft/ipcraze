@@ -538,7 +538,7 @@ export default function TenantsView({
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:border-[#f05e0c] hover:text-[#d94e04] dark:hover:text-orange-400 transition-colors whitespace-nowrap"
             >
               <LifeBuoy className="h-3.5 w-3.5" aria-hidden="true" />
-              Forgot Passcode
+              Forgot User ID / Passcode
             </button>
             <span
               className={`text-xs font-medium whitespace-nowrap ${

@@ -52,7 +52,19 @@ export async function POST(req: NextRequest) {
       paymentRef: body.payment_ref,
       appOrigin: resolveSafeOrigin(req),
     });
-    return NextResponse.json(result, { status: 200 });
+    const delivery = await engine.dispatchLatestEmailForUser(result.user_id);
+    return NextResponse.json(
+      {
+        ...result,
+        email_sent: delivery.sent,
+        email_provider: delivery.provider,
+        email_error: delivery.error,
+        message: delivery.sent
+          ? `Identity & recovery token verified. Reinstatement link and reset code emailed via ${delivery.provider}.`
+          : result.message,
+      },
+      { status: 200 }
+    );
   } catch (err) {
     return NextResponse.json(
       { detail: err instanceof Error ? err.message : 'Verification failed.' },

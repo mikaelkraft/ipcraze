@@ -189,8 +189,12 @@ export interface TenantCreateResponse {
   tenant: TenantRecord;
   api_key: string;
   recovery_token?: string;
+  previous_user_id?: string;
   action?: 'created' | 'rotated' | 'renewed';
   email_queued?: boolean;
+  email_sent?: boolean;
+  email_provider?: string | null;
+  email_error?: string | null;
 }
 
 export interface TenantPruneResponse {
@@ -219,7 +223,7 @@ export interface CsvLedgerRow {
 
 export interface PendingEmailItem {
   id: string;
-  kind: 'welcome_token' | 'passcode_reinstatement';
+  kind: 'welcome_token' | 'passcode_reinstatement' | 'user_id_recovery';
   user_id: string;
   to_email: string;
   subject: string;
@@ -238,6 +242,27 @@ export interface ReinstatementRequestResponse {
   reset_code: string;
   expires_at: string;
   email_queued: boolean;
+  email_sent?: boolean;
+  email_provider?: string | null;
+  email_error?: string | null;
+  message: string;
+}
+
+export interface UserIdRecoveryResponse {
+  verified: boolean;
+  regenerated?: boolean;
+  previous_user_id?: string;
+  user_id?: string;
+  email_masked?: string;
+  reinstatement_link?: string;
+  reset_token?: string;
+  reset_code?: string;
+  recovery_token?: string;
+  expires_at?: string;
+  email_queued: boolean;
+  email_sent: boolean;
+  email_provider: string | null;
+  email_error: string | null;
   message: string;
 }
 

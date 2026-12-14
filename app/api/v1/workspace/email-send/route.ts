@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPoolEngine } from '@/lib/proxy-pool-engine';
+import { sendTransactionalEmail } from '@/lib/email-delivery';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function extractAdminKey(req: NextRequest): string {
   const headerKey = req.headers.get('x-ipcraze-admin-key')?.trim();
@@ -23,7 +22,7 @@ export async function POST(req: NextRequest) {
   const principal = engine.authenticateToken(extractAdminKey(req), true);
   if (!principal) {
     return NextResponse.json(
-      { detail: 'Valid Admin PROXY_POOL_API_KEY is required.' },
+      { detail: 'Valid Admin PROXY_POOL_API_KEY or ADMIN_LOGIN is required.' },
       { status: 401 }
     );
   }
@@ -36,93 +35,43 @@ export async function POST(req: NextRequest) {
     mark_sent_only?: boolean;
   };
 
-  let toEmail = body.to_email || '';
-  let subject = body.subject || '';
-  let bodyText = body.body_text || '';
-
   if (body.email_id) {
     const queued = engine.getPendingEmailById(body.email_id);
     if (!queued) {
       return NextResponse.json({ detail: 'Queued email not found.' }, { status: 404 });
     }
     if (body.mark_sent_only) {
-      const updated = engine.markEmailSent(body.email_id);
+      const updated = engine.markEmailSent(body.email_id, 'manual');
       return NextResponse.json({ sent: true, mode: 'manual', email: updated }, { status: 200 });
     }
-    toEmail = queued.to_email;
-    subject = queued.subject;
-    bodyText = queued.body_text;
-  }
-
-  if (!EMAIL_PATTERN.test(toEmail.trim()) || !subject.trim() || !bodyText.trim()) {
-    return NextResponse.json(
-      { detail: 'Valid recipient email, subject, and message body are required.' },
-      { status: 400 }
-    );
-  }
-
-  const resendApiKey = process.env.RESEND_API_KEY?.trim() || '';
-  if (!resendApiKey) {
-    return NextResponse.json(
-      {
-        detail:
-          'RESEND_API_KEY is not configured. Add RESEND_API_KEY (and RESEND_FROM_EMAIL) in Render Environment, or copy the email text and mark it as sent.',
-      },
-      { status: 503 }
-    );
-  }
-
-  const fromEmail =
-    process.env.RESEND_FROM_EMAIL?.trim() || 'IPcraze <onboarding@resend.dev>';
-
-  try {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendApiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: fromEmail,
-        to: [toEmail.trim()],
-        subject: subject.trim(),
-        text: bodyText,
-      }),
-      signal: AbortSignal.timeout(15_000),
-    });
-
-    const data = (await res.json().catch(() => ({}))) as {
-      id?: string;
-      message?: string;
-      error?: { message?: string };
-    };
-
-    if (!res.ok) {
+    const delivery = await engine.dispatchPendingEmail(body.email_id);
+    if (!delivery.sent) {
       return NextResponse.json(
-        {
-          detail:
-            data.message || data.error?.message || `Resend delivery failed (HTTP ${res.status}).`,
-        },
-        { status: 502 }
+        { detail: delivery.error || 'Email delivery failed.' },
+        { status: delivery.provider ? 502 : 503 }
       );
     }
-
-    if (body.email_id) {
-      engine.markEmailSent(body.email_id);
-    }
-
     return NextResponse.json(
-      {
-        sent: true,
-        mode: 'resend',
-        id: data.id ?? null,
-      },
+      { sent: true, mode: delivery.provider, id: delivery.id },
       { status: 200 }
     );
-  } catch (err) {
+  }
+
+  const delivery = await sendTransactionalEmail({
+    to: body.to_email || '',
+    subject: body.subject || '',
+    text: body.body_text || '',
+    kind: 'admin_manual',
+  });
+  if (!delivery.sent) {
     return NextResponse.json(
-      { detail: err instanceof Error ? err.message : 'Email delivery error' },
-      { status: 502 }
+      { detail: delivery.error || 'Email delivery failed.' },
+      { status: delivery.provider ? 502 : 503 }
     );
   }
+
+  return NextResponse.json(
+    { sent: true, mode: delivery.provider, id: delivery.id },
+    { status: 200 }
+  );
 }

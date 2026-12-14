@@ -36,7 +36,18 @@ export async function POST(req: NextRequest) {
       body.name,
       body.email
     );
-    return NextResponse.json(result, { status: 201 });
+    const delivery = result.email_queued
+      ? await engine.dispatchLatestEmailForUser(result.tenant.user_id)
+      : { sent: false, provider: null, error: null };
+    return NextResponse.json(
+      {
+        ...result,
+        email_sent: delivery.sent,
+        email_provider: delivery.provider,
+        email_error: delivery.error,
+      },
+      { status: 201 }
+    );
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Unable to generate tenant key';
     if (msg.includes('Paid Team Mode') || msg.includes('grace period have expired')) {

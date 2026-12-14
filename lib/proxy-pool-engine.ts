@@ -31,6 +31,7 @@ import type {
   TenantMode,
   TenantPruneResponse,
   TenantRecord,
+  UserIdRecoveryResponse,
 } from './proxy-pool-types';
 import {
   decryptPasscodeVault,
@@ -50,6 +51,10 @@ import {
   type NeonPersistenceStatus,
 } from './neon-db';
 import { ensureKeepAwakeStarted } from './keep-awake';
+import {
+  sendTransactionalEmail,
+  type EmailDeliveryResult,
+} from './email-delivery';
 
 export const DEFAULT_PROXY_SOURCES: string[] = [
   'https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&timeout=5000&country=all&ssl=all&anonymity=all',
@@ -1725,14 +1730,131 @@ class ProxyPoolEngine {
     return this.pendingEmails.find((e) => e.id === id) ?? null;
   }
 
-  markEmailSent(id: string): PendingEmailItem | null {
+  markEmailSent(id: string, providerLabel = 'manual'): PendingEmailItem | null {
     const found = this.pendingEmails.find((e) => e.id === id);
     if (!found) return null;
     found.status = 'sent';
     found.sent_at = new Date().toISOString();
     this.persistState();
-    this.recordEvent('workspace', `Marked ${found.kind} email as sent`, found.user_id);
+    this.recordEvent('workspace', `Sent ${found.kind} email (${providerLabel})`, found.user_id);
     return found;
+  }
+
+  async dispatchPendingEmail(id: string): Promise<EmailDeliveryResult> {
+    const found = this.pendingEmails.find((e) => e.id === id);
+    if (!found) {
+      return { sent: false, provider: null, id: null, error: 'Queued email not found.' };
+    }
+    const result = await sendTransactionalEmail({
+      to: found.to_email,
+      subject: found.subject,
+      text: found.body_text,
+      kind: found.kind,
+      userId: found.user_id,
+    });
+    if (result.sent) {
+      this.markEmailSent(found.id, result.provider || 'email');
+    }
+    return result;
+  }
+
+  async dispatchLatestEmailForUser(userId: string): Promise<EmailDeliveryResult> {
+    const found = this.pendingEmails.find((e) => e.user_id === userId && e.status === 'pending');
+    if (!found) {
+      return { sent: false, provider: null, id: null, error: null };
+    }
+    return this.dispatchPendingEmail(found.id);
+  }
+
+  private generateFreshUserId(): string {
+    for (let i = 0; i < 20; i += 1) {
+      const candidate = `usr_${crypto.randomBytes(4).toString('hex')}`;
+      if (!this.tenantUserIdToId.has(candidate)) {
+        return candidate;
+      }
+    }
+    return `usr_${crypto.randomBytes(6).toString('hex')}`;
+  }
+
+  private renameTenantUserId(
+    tenant: InternalTenant,
+    requestedNewUserId?: string
+  ): { previousUserId: string; newUserId: string } {
+    const previousUserId = tenant.user_id;
+    let nextUserId: string;
+    if (requestedNewUserId && requestedNewUserId.trim()) {
+      const normalized = this.normalizeUserId(requestedNewUserId);
+      if (!normalized) {
+        throw new Error(
+          'New User ID must be 2-48 lowercase characters (letters, numbers, ., _, -).'
+        );
+      }
+      const existingOwner = this.tenantUserIdToId.get(normalized);
+      if (existingOwner && existingOwner !== tenant.id) {
+        throw new Error(`User ID "${normalized}" is already taken. Pick another or leave blank to auto-generate.`);
+      }
+      nextUserId = normalized;
+    } else {
+      nextUserId = this.generateFreshUserId();
+    }
+
+    if (nextUserId !== previousUserId) {
+      this.tenantUserIdToId.delete(previousUserId);
+      tenant.user_id = nextUserId;
+      this.tenantUserIdToId.set(nextUserId, tenant.id);
+      for (const grant of this.reinstatementGrants.values()) {
+        if (grant.userId === previousUserId) {
+          grant.userId = nextUserId;
+        }
+      }
+    }
+    return { previousUserId, newUserId: nextUserId };
+  }
+
+  private createReinstatementGrant(
+    tenant: InternalTenant,
+    appOrigin: string
+  ): {
+    signedToken: string;
+    resetCode: string;
+    expiresAtIso: string;
+    reinstatementLink: string;
+  } {
+    const nowMs = Date.now();
+    for (const [tid, g] of this.reinstatementGrants.entries()) {
+      if (g.expiresAtMs <= nowMs || g.used) {
+        this.reinstatementGrants.delete(tid);
+      }
+    }
+
+    const tokenId = crypto.randomBytes(12).toString('hex');
+    const expiresAtMs = nowMs + 15 * 60 * 1000;
+    const expiresAtIso = new Date(expiresAtMs).toISOString();
+    const payloadStr = Buffer.from(
+      JSON.stringify({ tid: tokenId, uid: tenant.user_id, exp: expiresAtMs }),
+      'utf8'
+    ).toString('base64url');
+    const sig = crypto
+      .createHmac('sha256', getReinstatementSigningKey())
+      .update(payloadStr, 'utf8')
+      .digest('base64url');
+    const signedToken = `${payloadStr}.${sig}`;
+
+    const resetCode = crypto.randomBytes(3).toString('hex').toUpperCase();
+    const resetCodeHash = sha256Hex(`${tokenId}:${resetCode}`);
+
+    this.reinstatementGrants.set(tokenId, {
+      tokenId,
+      signedToken,
+      userId: tenant.user_id,
+      resetCodeHash,
+      expiresAtMs,
+      used: false,
+    });
+
+    const safeOrigin = appOrigin.replace(/\/+$/, '');
+    const reinstatementLink = `${safeOrigin}/?reinstate=${encodeURIComponent(signedToken)}`;
+    return { signedToken, resetCode, expiresAtIso, reinstatementLink };
   }
 
   recordWorkspaceEvent(message: string, detail: string | null = null) {
@@ -2439,42 +2561,8 @@ class ProxyPoolEngine {
       }
     }
 
-    // Purge expired grants
-    const nowMs = Date.now();
-    for (const [tid, g] of this.reinstatementGrants.entries()) {
-      if (g.expiresAtMs <= nowMs || g.used) {
-        this.reinstatementGrants.delete(tid);
-      }
-    }
-
-    // Issue BOTH: 15-minute signed one-time reinstatement link AND 6-char temporary reset code
-    const tokenId = crypto.randomBytes(12).toString('hex');
-    const expiresAtMs = nowMs + 15 * 60 * 1000;
-    const expiresAtIso = new Date(expiresAtMs).toISOString();
-    const payloadStr = Buffer.from(
-      JSON.stringify({ tid: tokenId, uid: tenant.user_id, exp: expiresAtMs }),
-      'utf8'
-    ).toString('base64url');
-    const sig = crypto
-      .createHmac('sha256', getReinstatementSigningKey())
-      .update(payloadStr, 'utf8')
-      .digest('base64url');
-    const signedToken = `${payloadStr}.${sig}`;
-
-    const resetCode = crypto.randomBytes(3).toString('hex').toUpperCase(); // 6 hex chars
-    const resetCodeHash = sha256Hex(`${tokenId}:${resetCode}`);
-
-    this.reinstatementGrants.set(tokenId, {
-      tokenId,
-      signedToken,
-      userId: tenant.user_id,
-      resetCodeHash,
-      expiresAtMs,
-      used: false,
-    });
-
-    const safeOrigin = input.appOrigin.replace(/\/+$/, '');
-    const reinstatementLink = `${safeOrigin}/?reinstate=${encodeURIComponent(signedToken)}`;
+    const { signedToken, resetCode, expiresAtIso, reinstatementLink } =
+      this.createReinstatementGrant(tenant, input.appOrigin);
     const decryptedPasscode = tenant.passcode_vault
       ? decryptPasscodeVault(tenant.passcode_vault)
       : null;
@@ -2520,7 +2608,194 @@ class ProxyPoolEngine {
       expires_at: expiresAtIso,
       email_queued: true,
       message:
-        'Identity & recovery token verified. Use the 15-minute reinstatement link or temporary reset code below to set a new passcode and rotate your API key. Admin Gmail dispatch has also been queued.',
+        'Identity & recovery token verified. Use the 15-minute reinstatement link or temporary reset code below to set a new passcode (and optionally regenerate your User ID).',
+    };
+  }
+
+  async recoverOrRegenerateUserId(input: {
+    email: string;
+    recoveryToken?: string;
+    paymentRef?: string;
+    regenerateUserId?: boolean;
+    newUserId?: string;
+    appOrigin: string;
+  }): Promise<UserIdRecoveryResponse> {
+    const cleanEmail = input.email.trim().toLowerCase();
+    const cleanRecovery = (input.recoveryToken || '').trim();
+    const cleanPaymentRef = (input.paymentRef || '').trim();
+
+    if (!EMAIL_PATTERN.test(cleanEmail)) {
+      throw new Error('A valid registered email address is required.');
+    }
+
+    const matches = Array.from(this.tenantsById.values()).filter(
+      (t) =>
+        t.status !== 'evicted' &&
+        t.email !== null &&
+        timingSafeEqualStr(t.email.toLowerCase(), cleanEmail)
+    );
+
+    // Path A: Verified with Recovery Token -> can reveal & immediately regenerate User ID
+    if (cleanRecovery) {
+      const genericFail =
+        'Verification failed. Check your registered email, recovery token, and optional payment reference.';
+
+      const matched = matches.find((t) => {
+        if (!t.recovery_token_salt || !t.recovery_token_hash) return false;
+        const expected = sha256Hex(`${t.recovery_token_salt}:${cleanRecovery}`);
+        return timingSafeEqualStr(expected, t.recovery_token_hash);
+      });
+
+      if (!matched) {
+        throw new Error(genericFail);
+      }
+      if (cleanPaymentRef && matched.payment_ref) {
+        if (!timingSafeEqualStr(cleanPaymentRef, matched.payment_ref)) {
+          throw new Error(genericFail);
+        }
+      }
+
+      const shouldRegenerate = Boolean(input.regenerateUserId || input.newUserId?.trim());
+      let previousUserId = matched.user_id;
+      let regenerated = false;
+      let rotatedRecoveryRaw: string | undefined;
+
+      if (shouldRegenerate) {
+        const renamed = this.renameTenantUserId(matched, input.newUserId);
+        previousUserId = renamed.previousUserId;
+        regenerated = renamed.newUserId !== renamed.previousUserId;
+        const freshRecovery = this.mintRecoveryToken();
+        matched.recovery_token_salt = freshRecovery.salt;
+        matched.recovery_token_hash = freshRecovery.hash;
+        matched.last_reinstatement_at = new Date().toISOString();
+        rotatedRecoveryRaw = freshRecovery.raw;
+        this.persistState();
+        this.syncCsvLedger();
+        this.recordEvent(
+          'tenant',
+          `Regenerated User ID ${previousUserId} -> ${matched.user_id}`
+        );
+      }
+
+      const { signedToken, resetCode, expiresAtIso, reinstatementLink } =
+        this.createReinstatementGrant(matched, input.appOrigin);
+
+      const emailItem = this.queueAdminEmail({
+        kind: 'user_id_recovery',
+        userId: matched.user_id,
+        toEmail: matched.email!,
+        subject: regenerated
+          ? `IPcraze User ID Regenerated: "${matched.user_id}"`
+          : `IPcraze User ID Recovered: "${matched.user_id}"`,
+        bodyText: [
+          `Hello ${matched.name},`,
+          '',
+          regenerated
+            ? `Your IPcraze User ID has been regenerated from "${previousUserId}" to "${matched.user_id}". Your active plan and billing history remain intact.`
+            : `Your registered IPcraze User ID is "${matched.user_id}".`,
+          '',
+          `Current User ID: ${matched.user_id}`,
+          ...(rotatedRecoveryRaw
+            ? [`New Recovery Token (save safely): ${rotatedRecoveryRaw}`]
+            : []),
+          '',
+          `Need to reset your passcode or rotate your API key too?`,
+          `One-Time Link (valid 15 minutes):`,
+          `  ${reinstatementLink}`,
+          `Temporary Reset Code: ${resetCode}`,
+          '',
+          `— IPcraze Proxy Control Plane`,
+        ].join('\n'),
+      });
+
+      const delivery = await this.dispatchPendingEmail(emailItem.id);
+
+      return {
+        verified: true,
+        regenerated,
+        previous_user_id: regenerated ? previousUserId : undefined,
+        user_id: matched.user_id,
+        email_masked: maskEmail(matched.email!),
+        reinstatement_link: reinstatementLink,
+        reset_token: signedToken,
+        reset_code: resetCode,
+        recovery_token: rotatedRecoveryRaw,
+        expires_at: expiresAtIso,
+        email_queued: true,
+        email_sent: delivery.sent,
+        email_provider: delivery.provider,
+        email_error: delivery.error,
+        message: regenerated
+          ? `User ID regenerated to "${matched.user_id}".${delivery.sent ? ` Confirmation emailed via ${delivery.provider}.` : ' Save your new User ID & recovery token below.'}`
+          : `User ID recovered: "${matched.user_id}".${delivery.sent ? ` Details also emailed via ${delivery.provider}.` : ''}`,
+      };
+    }
+
+    // Path B: Email-only Forgot User ID -> email their User ID + 15m recovery/regeneration link
+    // (Never leak User ID directly in unauthenticated response)
+    if (matches.length === 0) {
+      return {
+        verified: false,
+        email_queued: false,
+        email_sent: false,
+        email_provider: null,
+        email_error: null,
+        message:
+          'If an active account is registered to that email, your User ID and a 15-minute recovery & regeneration link have been sent.',
+      };
+    }
+
+    // Sort newest first; issue reinstatement link for primary account and list all matching IDs
+    matches.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const primary = matches[0];
+    const { resetCode, reinstatementLink } = this.createReinstatementGrant(
+      primary,
+      input.appOrigin
+    );
+
+    const allIdsList = matches.map((t) => `  - ${t.user_id} (${t.plan_interval} · ${t.status})`).join('\n');
+    const emailItem = this.queueAdminEmail({
+      kind: 'user_id_recovery',
+      userId: primary.user_id,
+      toEmail: primary.email!,
+      subject: `IPcraze User ID Recovery & Regeneration Link`,
+      bodyText: [
+        `Hello ${primary.name},`,
+        '',
+        `Someone requested a User ID recovery for ${primary.email}.`,
+        '',
+        `Registered User ID(s) for this email:`,
+        allIdsList,
+        '',
+        `Want to regenerate a new User ID or reset your passcode?`,
+        `One-Time Recovery Link (valid 15 minutes):`,
+        `  ${reinstatementLink}`,
+        '',
+        `Temporary 6-Character Reset Code (valid 15 minutes):`,
+        `  ${resetCode}`,
+        '',
+        `If you did not request this email, you can safely ignore it.`,
+        '',
+        `— IPcraze Proxy Control Plane`,
+      ].join('\n'),
+    });
+
+    const delivery = await this.dispatchPendingEmail(emailItem.id);
+    this.recordEvent(
+      'tenant',
+      `User ID recovery requested by email for ${primary.user_id}`,
+      delivery.sent ? `sent:${delivery.provider}` : 'queued'
+    );
+
+    return {
+      verified: false,
+      email_queued: true,
+      email_sent: delivery.sent,
+      email_provider: delivery.provider,
+      email_error: delivery.error,
+      message: delivery.sent
+        ? `Your User ID and a 15-minute regeneration/reset link have been emailed to ${maskEmail(primary.email!)} via ${delivery.provider}.`
+        : `Account matched, but automated email delivery is not configured yet (${delivery.error || 'missing provider key'}). Set RESEND_API_KEY or BREVO_API_KEY on Render, or enter your ipr_... Recovery Token below to verify immediately.`,
     };
   }
 
@@ -2529,6 +2804,8 @@ class ProxyPoolEngine {
     resetToken?: string;
     resetCode?: string;
     newPasscode: string;
+    regenerateUserId?: boolean;
+    newUserId?: string;
   }): TenantCreateResponse {
     if (!input.newPasscode || input.newPasscode.length < 4) {
       throw new Error('New passcode must be at least 4 characters.');
@@ -2590,6 +2867,15 @@ class ProxyPoolEngine {
       throw new Error('Tenant account is evicted or unavailable.');
     }
 
+    // Optional User ID regeneration / rename while preserving tenant account & billing plan
+    let previousUserId: string | undefined;
+    if (input.regenerateUserId || input.newUserId?.trim()) {
+      const renamed = this.renameTenantUserId(tenant, input.newUserId);
+      if (renamed.newUserId !== renamed.previousUserId) {
+        previousUserId = renamed.previousUserId;
+      }
+    }
+
     // Consume grant immediately (one-time use)
     matchedGrant.used = true;
     this.reinstatementGrants.delete(matchedGrant.tokenId);
@@ -2614,15 +2900,48 @@ class ProxyPoolEngine {
     tenant.last_reinstatement_at = new Date().toISOString();
     this.tenantHashToId.set(newKeyHash, tenant.id);
 
+    if (tenant.email) {
+      this.queueAdminEmail({
+        kind: previousUserId ? 'user_id_recovery' : 'passcode_reinstatement',
+        userId: tenant.user_id,
+        toEmail: tenant.email,
+        subject: previousUserId
+          ? `IPcraze User ID Regenerated & Key Rotated (${tenant.user_id})`
+          : `IPcraze Passcode Updated & Key Rotated (${tenant.user_id})`,
+        bodyText: [
+          `Hello ${tenant.name},`,
+          '',
+          previousUserId
+            ? `Your IPcraze User ID was regenerated from "${previousUserId}" to "${tenant.user_id}", your passcode was updated, and your API key was rotated.`
+            : `Your IPcraze passcode was updated and your API key was rotated for User ID "${tenant.user_id}".`,
+          '',
+          `Active User ID:     ${tenant.user_id}`,
+          `New Key Prefix:     ${tenant.key_prefix}...`,
+          `New Recovery Token: ${newRecovery.raw}`,
+          '',
+          `Save your new Recovery Token safely in case you ever need to recover your account again.`,
+          '',
+          `— IPcraze Proxy Control Plane`,
+        ].join('\n'),
+      });
+    }
+
     this.persistState();
     this.syncCsvLedger();
-    this.recordEvent('tenant', `Reinstated passcode & rotated key for ${tenant.user_id}`);
+    this.recordEvent(
+      'tenant',
+      previousUserId
+        ? `Regenerated User ID (${previousUserId} -> ${tenant.user_id}) & rotated key`
+        : `Reinstated passcode & rotated key for ${tenant.user_id}`
+    );
 
     return {
       tenant: this.toPublicTenant(tenant),
       api_key: newSecret,
       recovery_token: newRecovery.raw,
+      previous_user_id: previousUserId,
       action: 'rotated',
+      email_queued: Boolean(tenant.email),
     };
   }
 

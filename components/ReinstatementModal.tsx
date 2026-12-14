@@ -7,12 +7,15 @@ import {
   KeyRound,
   Link2,
   Mail,
+  RefreshCw,
   ShieldCheck,
+  UserCheck,
   X,
 } from 'lucide-react';
 import type {
   ReinstatementRequestResponse,
   TenantCreateResponse,
+  UserIdRecoveryResponse,
 } from '@/lib/proxy-pool-types';
 
 interface ReinstatementModalProps {
@@ -24,6 +27,8 @@ interface ReinstatementModalProps {
   onAfterComplete: () => Promise<void>;
 }
 
+type ModalStep = 'recover_id' | 'request' | 'complete';
+
 export default function ReinstatementModal({
   open,
   apiBaseUrl,
@@ -32,9 +37,20 @@ export default function ReinstatementModal({
   onActivatedKey,
   onAfterComplete,
 }: ReinstatementModalProps) {
-  const [step, setStep] = useState<'request' | 'complete'>('request');
+  const [step, setStep] = useState<ModalStep>('request');
 
-  // Step 1: Verify identity & recovery token
+  // Tab 1: Forgot User ID & User ID Regeneration
+  const [recoverEmail, setRecoverEmail] = useState('');
+  const [recoverToken, setRecoverToken] = useState('');
+  const [recoverPaymentRef, setRecoverPaymentRef] = useState('');
+  const [wantRegenerateId, setWantRegenerateId] = useState(true);
+  const [customNewUserId, setCustomNewUserId] = useState('');
+  const [recoveringId, setRecoveringId] = useState(false);
+  const [recoverError, setRecoverError] = useState<string | null>(null);
+  const [recoverResult, setRecoverResult] = useState<UserIdRecoveryResponse | null>(null);
+  const [copiedRecoveredId, setCopiedRecoveredId] = useState(false);
+
+  // Tab 2: Verify Recovery Token (Forgot Passcode)
   const [userId, setUserId] = useState('');
   const [email, setEmail] = useState('');
   const [recoveryToken, setRecoveryToken] = useState('');
@@ -45,12 +61,14 @@ export default function ReinstatementModal({
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
 
-  // Step 2: Complete reset via signed link OR reset code
+  // Tab 3: Complete reset via signed link OR reset code (+ optional User ID regeneration)
   const [method, setMethod] = useState<'link' | 'code'>('link');
   const [resetTokenInput, setResetTokenInput] = useState('');
   const [codeUserId, setCodeUserId] = useState('');
   const [resetCodeInput, setResetCodeInput] = useState('');
   const [newPasscode, setNewPasscode] = useState('');
+  const [completeRegenerateId, setCompleteRegenerateId] = useState(false);
+  const [completeNewUserId, setCompleteNewUserId] = useState('');
   const [completing, setCompleting] = useState(false);
   const [completeError, setCompleteError] = useState<string | null>(null);
   const [completeResult, setCompleteResult] = useState<TenantCreateResponse | null>(null);
@@ -74,6 +92,47 @@ export default function ReinstatementModal({
   if (!open) return null;
 
   const normalizedBase = apiBaseUrl.replace(/\/+$/, '');
+
+  const handleRecoverIdSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRecoveringId(true);
+    setRecoverError(null);
+    setRecoverResult(null);
+    try {
+      const res = await fetch(`${normalizedBase}/tenants/reinstatement/recover-id`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: recoverEmail.trim(),
+          recovery_token: recoverToken.trim() || undefined,
+          payment_ref: recoverPaymentRef.trim() || undefined,
+          regenerate_user_id: recoverToken.trim() ? wantRegenerateId : undefined,
+          new_user_id:
+            recoverToken.trim() && wantRegenerateId && customNewUserId.trim()
+              ? customNewUserId.trim()
+              : undefined,
+        }),
+      });
+      const data = (await res.json()) as UserIdRecoveryResponse & { detail?: string };
+      if (!res.ok) {
+        throw new Error(data.detail || `HTTP ${res.status}`);
+      }
+      setRecoverResult(data);
+      if (data.reset_token) setResetTokenInput(data.reset_token);
+      if (data.user_id) {
+        setCodeUserId(data.user_id);
+        setUserId(data.user_id);
+      }
+      if (data.reset_code) setResetCodeInput(data.reset_code);
+      if (data.regenerated) {
+        await onAfterComplete();
+      }
+    } catch (err) {
+      setRecoverError(err instanceof Error ? err.message : 'Unable to recover User ID');
+    } finally {
+      setRecoveringId(false);
+    }
+  };
 
   const handleRequestSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,7 +169,7 @@ export default function ReinstatementModal({
     setCompleting(true);
     setCompleteError(null);
     try {
-      const payload =
+      const basePayload =
         method === 'link'
           ? { reset_token: resetTokenInput.trim(), new_passcode: newPasscode }
           : {
@@ -118,6 +177,15 @@ export default function ReinstatementModal({
               reset_code: resetCodeInput.trim(),
               new_passcode: newPasscode,
             };
+
+      const payload = {
+        ...basePayload,
+        regenerate_user_id: completeRegenerateId || undefined,
+        new_user_id:
+          completeRegenerateId && completeNewUserId.trim()
+            ? completeNewUserId.trim()
+            : undefined,
+      };
 
       const res = await fetch(`${normalizedBase}/tenants/reinstatement/complete`, {
         method: 'POST',
@@ -157,7 +225,7 @@ export default function ReinstatementModal({
               id="reinstate-modal-title"
               className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100"
             >
-              Forgot Passcode / Reinstate Key
+              Recover User ID / Reset Passcode
             </h2>
           </div>
           <button
@@ -171,37 +239,244 @@ export default function ReinstatementModal({
         </div>
 
         <div className="p-5 space-y-4">
-          {/* Step Switcher */}
-          <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 dark:bg-slate-900 p-1">
+          {/* 3-Tab Switcher */}
+          <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 dark:bg-slate-900 p-1">
+            <button
+              type="button"
+              onClick={() => setStep('recover_id')}
+              className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                step === 'recover_id'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              1. Forgot User ID
+            </button>
             <button
               type="button"
               onClick={() => setStep('request')}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 step === 'request'
                   ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
-              1. Verify Recovery Token
+              2. Forgot Passcode
             </button>
             <button
               type="button"
               onClick={() => setStep('complete')}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 step === 'complete'
                   ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
-              2. Set New Passcode
+              3. Complete Reset
             </button>
           </div>
 
+          {/* TAB 1: FORGOT USER ID / REGENERATE USER ID */}
+          {step === 'recover_id' && (
+            <div className="space-y-4">
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                Forgot your <span className="font-mono text-slate-700 dark:text-slate-200">User ID</span>?
+                Enter your registered email to receive your User ID and a 15-minute regeneration link by email.
+                Include your <span className="font-mono text-slate-700 dark:text-slate-200">ipr_...</span> Recovery Token to immediately reveal or regenerate a fresh User ID while preserving your plan.
+              </p>
+
+              <form onSubmit={handleRecoverIdSubmit} className="space-y-3">
+                <div>
+                  <label
+                    htmlFor="rec-id-email"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    Registered Email
+                  </label>
+                  <input
+                    id="rec-id-email"
+                    type="email"
+                    required
+                    value={recoverEmail}
+                    onChange={(e) => setRecoverEmail(e.target.value)}
+                    placeholder="you@domain.com"
+                    className="mt-1 h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="rec-id-token"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    Recovery Token (Optional — add <span className="font-mono">ipr_...</span> for instant User ID regeneration)
+                  </label>
+                  <input
+                    id="rec-id-token"
+                    type="text"
+                    value={recoverToken}
+                    onChange={(e) => setRecoverToken(e.target.value)}
+                    placeholder="ipr_... (leave blank to email your User ID & link)"
+                    className="mt-1 h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 font-mono text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:outline-none"
+                  />
+                </div>
+
+                {recoverToken.trim() && (
+                  <div className="space-y-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-3">
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+                      <input
+                        type="checkbox"
+                        checked={wantRegenerateId}
+                        onChange={(e) => setWantRegenerateId(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-[#f05e0c]"
+                      />
+                      Regenerate a brand-new User ID immediately
+                    </label>
+
+                    {wantRegenerateId && (
+                      <div>
+                        <label
+                          htmlFor="rec-id-custom"
+                          className="block text-[11px] font-medium text-slate-600 dark:text-slate-400"
+                        >
+                          Custom New User ID (optional — leave blank to auto-generate e.g. usr_a8f3k2m9)
+                        </label>
+                        <input
+                          id="rec-id-custom"
+                          type="text"
+                          value={customNewUserId}
+                          onChange={(e) => setCustomNewUserId(e.target.value)}
+                          placeholder="Leave blank to auto-generate"
+                          className="mt-1 h-8 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 font-mono text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:outline-none"
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label
+                        htmlFor="rec-id-payref"
+                        className="block text-[11px] font-medium text-slate-600 dark:text-slate-400"
+                      >
+                        Payment Reference (Optional)
+                      </label>
+                      <input
+                        id="rec-id-payref"
+                        type="text"
+                        value={recoverPaymentRef}
+                        onChange={(e) => setRecoverPaymentRef(e.target.value)}
+                        placeholder="pi_... / PayPal / Flutterwave ref"
+                        className="mt-1 h-8 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 font-mono text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {recoverError && (
+                  <div className="rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 px-3.5 py-2 text-xs text-red-800 dark:text-red-300">
+                    {recoverError}
+                  </div>
+                )}
+
+                <div className="flex justify-end pt-1">
+                  <button
+                    type="submit"
+                    disabled={recoveringId}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#f05e0c] px-4 py-2 text-xs font-medium text-white hover:bg-[#d94e04] disabled:opacity-50"
+                  >
+                    {recoveringId ? (
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {recoveringId
+                      ? 'Processing...'
+                      : recoverToken.trim() && wantRegenerateId
+                        ? 'Verify & Regenerate User ID'
+                        : 'Email My User ID & Recovery Link'}
+                  </button>
+                </div>
+              </form>
+
+              {recoverResult && (
+                <div className="rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 space-y-3">
+                  <p className="text-xs text-emerald-900 dark:text-emerald-200 leading-relaxed">
+                    {recoverResult.message}
+                  </p>
+
+                  {recoverResult.verified && recoverResult.user_id && (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 px-3 py-2">
+                        <div className="text-xs">
+                          <span className="text-slate-500 dark:text-slate-400">
+                            {recoverResult.regenerated ? 'New User ID: ' : 'Your User ID: '}
+                          </span>
+                          <span className="font-mono font-bold text-emerald-900 dark:text-emerald-200">
+                            {recoverResult.user_id}
+                          </span>
+                          {recoverResult.previous_user_id && (
+                            <span className="ml-2 font-mono text-[11px] text-slate-400">
+                              (was {recoverResult.previous_user_id})
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await navigator.clipboard.writeText(recoverResult.user_id!);
+                            setCopiedRecoveredId(true);
+                            setTimeout(() => setCopiedRecoveredId(false), 1800);
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-emerald-300 dark:border-emerald-700 px-2 py-0.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-300"
+                        >
+                          {copiedRecoveredId ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                          {copiedRecoveredId ? 'Copied' : 'Copy ID'}
+                        </button>
+                      </div>
+
+                      {recoverResult.recovery_token && (
+                        <div className="space-y-1">
+                          <div className="text-[11px] text-emerald-800 dark:text-emerald-300">
+                            New Recovery Token (save safely):
+                          </div>
+                          <div className="font-mono text-xs text-emerald-950 dark:text-emerald-100 break-all rounded-md bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 px-3 py-2">
+                            {recoverResult.recovery_token}
+                          </div>
+                        </div>
+                      )}
+
+                      {recoverResult.reset_token && (
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => setStep('complete')}
+                            className="rounded-md bg-emerald-700 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-800"
+                          >
+                            Continue to Reset Passcode / Key
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-1.5 text-[11px] text-emerald-800 dark:text-emerald-300">
+                    <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {recoverResult.email_sent
+                      ? `Email delivered automatically via ${recoverResult.email_provider || 'email provider'}.`
+                      : recoverResult.email_queued
+                        ? `Email queued in Admin Outbox${recoverResult.email_error ? ` (${recoverResult.email_error})` : ''}.`
+                        : 'Check your inbox if an account matches that email.'}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 2: VERIFY RECOVERY TOKEN (FORGOT PASSCODE) */}
           {step === 'request' && (
             <div className="space-y-4">
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                 Enter your <span className="font-mono text-slate-700 dark:text-slate-200">User ID</span>, registered email, and the{' '}
-                <span className="font-mono text-slate-700 dark:text-slate-200">ipr_...</span> Recovery Token issued when your key was minted. We check your record in the CSV ledger and issue both a 15-minute reinstatement link and a temporary reset code.
+                <span className="font-mono text-slate-700 dark:text-slate-200">ipr_...</span> Recovery Token issued when your key was minted. We verify your record and issue both a 15-minute reinstatement link and a temporary reset code.
               </p>
 
               <form onSubmit={handleRequestSubmit} className="space-y-3">
@@ -283,14 +558,21 @@ export default function ReinstatementModal({
                   </div>
                 )}
 
-                <div className="flex justify-end pt-1">
+                <div className="flex items-center justify-between pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setStep('recover_id')}
+                    className="text-xs font-medium text-[#f05e0c] hover:underline"
+                  >
+                    Forgot your User ID?
+                  </button>
                   <button
                     type="submit"
                     disabled={requesting}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[#f05e0c] px-4 py-2 text-xs font-medium text-white hover:bg-[#d94e04] disabled:opacity-50"
                   >
                     <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    {requesting ? 'Verifying CSV Ledger...' : 'Verify & Issue Reinstatement'}
+                    {requesting ? 'Verifying...' : 'Verify & Issue Reinstatement'}
                   </button>
                 </div>
               </form>
@@ -356,7 +638,7 @@ export default function ReinstatementModal({
                         onClick={() => setStep('complete')}
                         className="rounded-md bg-emerald-700 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-800"
                       >
-                        Continue to Set Passcode
+                        Continue to Reset
                       </button>
                     </div>
                   </div>
@@ -364,7 +646,9 @@ export default function ReinstatementModal({
                   {requestResult.email_queued && (
                     <div className="flex items-center gap-1.5 text-[11px] text-emerald-800 dark:text-emerald-300">
                       <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      Reinstatement email queued in Admin Gmail Outbox for dispatch.
+                      {requestResult.email_sent
+                        ? `Reinstatement email delivered automatically via ${requestResult.email_provider || 'email provider'}.`
+                        : `Email queued in Admin Outbox${requestResult.email_error ? ` (${requestResult.email_error})` : ''}.`}
                     </div>
                   )}
                 </div>
@@ -372,6 +656,7 @@ export default function ReinstatementModal({
             </div>
           )}
 
+          {/* TAB 3: COMPLETE RESET + OPTIONAL USER ID REGENERATION */}
           {step === 'complete' && (
             <div className="space-y-4">
               <div className="flex items-center gap-2 text-xs">
@@ -425,7 +710,7 @@ export default function ReinstatementModal({
                         htmlFor="comp-uid"
                         className="block text-xs font-medium text-slate-700 dark:text-slate-300"
                       >
-                        User ID
+                        Current User ID
                       </label>
                       <input
                         id="comp-uid"
@@ -476,6 +761,28 @@ export default function ReinstatementModal({
                   />
                 </div>
 
+                {/* Optional User ID Regeneration */}
+                <div className="space-y-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-3">
+                  <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={completeRegenerateId}
+                      onChange={(e) => setCompleteRegenerateId(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-[#f05e0c]"
+                    />
+                    Also regenerate / change my User ID
+                  </label>
+                  {completeRegenerateId && (
+                    <input
+                      type="text"
+                      value={completeNewUserId}
+                      onChange={(e) => setCompleteNewUserId(e.target.value)}
+                      placeholder="Optional custom User ID (leave blank to auto-generate)"
+                      className="h-8 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 font-mono text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:outline-none"
+                    />
+                  )}
+                </div>
+
                 {completeError && (
                   <div className="rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 px-3.5 py-2 text-xs text-red-800 dark:text-red-300">
                     {completeError}
@@ -489,7 +796,11 @@ export default function ReinstatementModal({
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[#f05e0c] px-4 py-2 text-xs font-medium text-white hover:bg-[#d94e04] disabled:opacity-50"
                   >
                     <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                    {completing ? 'Reinstating...' : 'Update Passcode & Rotate Key'}
+                    {completing
+                      ? 'Reinstating...'
+                      : completeRegenerateId
+                        ? 'Regenerate ID, Update Passcode & Rotate Key'
+                        : 'Update Passcode & Rotate Key'}
                   </button>
                 </div>
               </form>
@@ -497,8 +808,17 @@ export default function ReinstatementModal({
               {completeResult && (
                 <div className="rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 space-y-3">
                   <div className="text-xs font-semibold text-emerald-900 dark:text-emerald-300">
-                    Passcode Updated & Key Rotated for{' '}
-                    <span className="font-mono">{completeResult.tenant.user_id}</span>
+                    {completeResult.previous_user_id ? (
+                      <>
+                        User ID Regenerated (<span className="font-mono">{completeResult.previous_user_id}</span> →{' '}
+                        <span className="font-mono">{completeResult.tenant.user_id}</span>) & Key Rotated
+                      </>
+                    ) : (
+                      <>
+                        Passcode Updated & Key Rotated for{' '}
+                        <span className="font-mono">{completeResult.tenant.user_id}</span>
+                      </>
+                    )}
                   </div>
 
                   <div className="space-y-1">
@@ -518,6 +838,13 @@ export default function ReinstatementModal({
                       <div className="font-mono text-xs text-emerald-950 dark:text-emerald-100 break-all rounded-md bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 px-3 py-2">
                         {completeResult.recovery_token}
                       </div>
+                    </div>
+                  )}
+
+                  {completeResult.email_sent && (
+                    <div className="flex items-center gap-1.5 text-[11px] text-emerald-800 dark:text-emerald-300">
+                      <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      Updated User ID & recovery token emailed via {completeResult.email_provider || 'email provider'}.
                     </div>
                   )}
 

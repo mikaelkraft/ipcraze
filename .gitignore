@@ -17,6 +17,7 @@
 /.next/
 /.next-dev/
 /out/
+/.pages-export-stash/
 
 # production
 /build

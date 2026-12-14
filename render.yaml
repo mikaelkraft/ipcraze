@@ -28,8 +28,11 @@ services:
       # Recommended: Dedicated secret header (X-Cron-Secret) for external cron keep-alive & sweeps
       - key: CRON_SECRET
         sync: false
-      # Optional: Override public URL (Render also injects RENDER_EXTERNAL_URL automatically)
+      # Optional: Public frontend URL (e.g. https://ipcraze.pages.dev for split Cloudflare Pages + Render hosting)
       - key: APP_URL
+        sync: false
+      # Optional: Allowed frontend origin(s) for cross-origin API calls (e.g. https://ipcraze.pages.dev)
+      - key: CORS_ORIGINS
         sync: false
       # Keep-Awake self-pinger (pings RENDER_EXTERNAL_URL/api/health every 10 min)
       - key: KEEP_AWAKE_ENABLED

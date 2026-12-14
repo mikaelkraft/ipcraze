@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "next build",
+    "build:pages": "node scripts/build-pages.mjs",
     "start": "next start -H 0.0.0.0 -p ${PORT:-3000}",
     "lint": "eslint ."
   },

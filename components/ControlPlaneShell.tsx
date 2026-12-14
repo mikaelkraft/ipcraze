@@ -37,13 +37,16 @@ interface PaymentReturnInfo {
   sessionId?: string;
 }
 
+const DEFAULT_API_BASE =
+  (process.env.NEXT_PUBLIC_API_BASE_URL || '').trim().replace(/\/+$/, '') || '/api/v1';
+
 const STORAGE_API_KEY = 'ipcraze_api_key';
 const STORAGE_API_BASE = 'ipcraze_api_base';
 const STORAGE_THEME = 'ipcraze_theme';
 
 export default function ControlPlaneShell() {
   const [activeTab, setActiveTab] = useState<TabId>('overview');
-  const [apiBaseUrl, setApiBaseUrl] = useState<string>('/api/v1');
+  const [apiBaseUrl, setApiBaseUrl] = useState<string>(DEFAULT_API_BASE);
   const [apiKey, setApiKey] = useState<string>('');
   const [hydrated, setHydrated] = useState(false);
 
@@ -133,10 +136,14 @@ export default function ControlPlaneShell() {
   }, []);
 
   const handleChangeApiBaseUrl = useCallback((nextUrl: string) => {
-    const clean = nextUrl.trim().replace(/\/+$/, '') || '/api/v1';
+    const clean = nextUrl.trim().replace(/\/+$/, '') || DEFAULT_API_BASE;
     setApiBaseUrl(clean);
     try {
-      window.localStorage.setItem(STORAGE_API_BASE, clean);
+      if (clean === DEFAULT_API_BASE) {
+        window.localStorage.removeItem(STORAGE_API_BASE);
+      } else {
+        window.localStorage.setItem(STORAGE_API_BASE, clean);
+      }
     } catch {
       // Ignore
     }

@@ -155,6 +155,21 @@ IPcraze ships with a ready-to-use `render.yaml` Blueprint, automatic Neon Postgr
      - **Schedule:** Every `10` minutes (`*/10 * * * *`)
      - **Custom Header:** `X-Cron-Secret: <your CRON_SECRET>` (or `Authorization: Bearer <your CRON_SECRET>`) — keeps Render warm 24/7 and enforces billing grace periods & inactivity pruning automatically.
 
+### Option A2 — Two-Way Hosting: Cloudflare Pages (`pages.dev`) Frontend + Render Backend ($0/mo)
+
+Serve the Control Plane UI from Cloudflare's global CDN (`*.pages.dev`) while Render runs the API + Neon PostgreSQL backend:
+
+1. **Deploy the Backend on Render** using `render.yaml` and set:
+   - `DATABASE_URL` (Neon pooled URL)
+   - `PROXY_POOL_API_KEY`, `PASSCODE_VAULT_SECRET`, `CRON_SECRET`
+   - `APP_URL=https://<your-project>.pages.dev`
+   - `CORS_ORIGINS=https://<your-project>.pages.dev`
+2. **Deploy the Frontend on Cloudflare Pages** (Connect GitHub repo `mikaelkraft/ipcraze`):
+   - **Build command:** `npm run build:pages`
+   - **Build output directory:** `out`
+   - **Environment variable (Cloudflare Pages only):** `NEXT_PUBLIC_API_BASE_URL=https://<your-render-service>.onrender.com/api/v1`
+3. **Keep-Awake Cron:** Point your external cron (every 10 min) to `https://<your-render-service>.onrender.com/api/v1/cron?mode=ping` with header `X-Cron-Secret: <CRON_SECRET>`.
+
 ### Option B — Node.js / VPS (e.g. Oracle Cloud Always Free)
 
 ```bash

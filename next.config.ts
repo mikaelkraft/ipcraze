@@ -2,8 +2,11 @@ import type { NextConfig } from 'next';
 import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
 
 export default function createNextConfig(phase: string): NextConfig {
+  const isStaticExport = process.env.STATIC_EXPORT === 'true';
+
   return {
     distDir: phase === PHASE_DEVELOPMENT_SERVER ? '.next-dev' : '.next',
+    ...(isStaticExport ? { output: 'export' as const } : {}),
     reactStrictMode: true,
     eslint: {
       ignoreDuringBuilds: true,
@@ -12,6 +15,7 @@ export default function createNextConfig(phase: string): NextConfig {
       ignoreBuildErrors: false,
     },
     images: {
+      unoptimized: isStaticExport,
       remotePatterns: [
         {
           protocol: 'https',

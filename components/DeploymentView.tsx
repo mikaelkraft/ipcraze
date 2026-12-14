@@ -26,8 +26,10 @@ export default function DeploymentView({
   onChangeApiBaseUrl,
   snapshot,
 }: DeploymentViewProps) {
+  const defaultApiBase =
+    (process.env.NEXT_PUBLIC_API_BASE_URL || '').trim().replace(/\/+$/, '') || '/api/v1';
   const [customUrl, setCustomUrl] = useState(
-    apiBaseUrl === '/api/v1' ? '' : apiBaseUrl
+    apiBaseUrl === defaultApiBase ? '' : apiBaseUrl
   );
   const [testingEndpoint, setTestingEndpoint] = useState(false);
   const [endpointFeedback, setEndpointFeedback] = useState<{
@@ -40,14 +42,15 @@ export default function DeploymentView({
   const [selectedFile, setSelectedFile] = useState<string>('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const isBuiltIn = apiBaseUrl === '/api/v1';
+  const isBuiltIn = apiBaseUrl === defaultApiBase;
+  const normalizedBase = apiBaseUrl.replace(/\/+$/, '');
 
   useEffect(() => {
     let active = true;
     const loadBundle = async () => {
       setLoadingBundle(true);
       try {
-        const res = await fetch('/api/v1/bundle');
+        const res = await fetch(`${normalizedBase}/bundle`);
         if (!res.ok) return;
         const data = (await res.json()) as { files?: BundleFile[] };
         if (active && Array.isArray(data.files)) {
@@ -66,7 +69,7 @@ export default function DeploymentView({
     return () => {
       active = false;
     };
-  }, []);
+  }, [normalizedBase]);
 
   const copyText = async (key: string, text: string) => {
     try {
@@ -108,10 +111,10 @@ export default function DeploymentView({
   };
 
   const handleSwitchBuiltIn = () => {
-    onChangeApiBaseUrl('/api/v1');
+    onChangeApiBaseUrl(defaultApiBase);
     setEndpointFeedback({
       ok: true,
-      message: 'Switched back to built-in Next.js all-in-one runtime (/api/v1).',
+      message: `Switched back to default runtime (${defaultApiBase}).`,
     });
   };
 

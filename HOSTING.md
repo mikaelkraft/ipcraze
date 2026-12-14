@@ -3,7 +3,7 @@
 IPcraze ships with two compatible runtimes so you can deploy it either as a **split high-concurrency stack** (recommended for production) or as a **single all-in-one Node.js service**:
 
 1. **Split Production Stack (Recommended)**:
-   - **Backend (`proxy_service/`)**: Python 3.12 + FastAPI + `aiohttp`/`asyncio` + `aiohttp-socks` on port `8000` (REST API + Prometheus `/metrics`) and port `8080` (drop-in HTTP/HTTPS `CONNECT` Forward Proxy Gateway), backed by WAL-mode SQLite persistence.
+   - **Backend (`proxy_service/`)**: Python 3.14 + FastAPI + `aiohttp`/`asyncio` + `aiohttp-socks` on port `8000` (REST API + Prometheus `/metrics`) and port `8080` (drop-in HTTP/HTTPS `CONNECT` Forward Proxy Gateway), backed by WAL-mode SQLite persistence.
    - **Frontend (`app/` + `components/`)**: Next.js 15 Control Plane on port `3000` connected to your FastAPI endpoint.
 2. **All-in-One Single Service**:
    - Deploy only the Next.js app (`npm run build && npm run start` on port `3000`). Its `/api/v1/*` routes include a built-in Node.js runtime engine with atomic JSON persistence (`.data/ipcraze-state.json`), background sweeping, rate limiting, SSRF defense, `/api/v1/metrics`, and Telegram/Discord alerts.

@@ -185,7 +185,7 @@ twine upload dist/*
 ## Frameworks & Tech Stack
 
 - **Frontend**: Next.js 15 (App Router), React 19, TypeScript 5, Tailwind CSS v4, Motion (`motion/react`), Lucide React (`lucide-react`), ESLint 9.
-- **Backend (`proxy_service/`)**: Python 3.10+, FastAPI, Uvicorn, Pydantic v2 & Pydantic Settings, `aiohttp`, `aiohttp-socks`, `asyncio`, SQLite (stdlib `sqlite3` WAL mode), `pytest` + `pytest-asyncio` + `httpx`.
+- **Backend (`proxy_service/`)**: Python 3.14 (compatible with 3.10+), FastAPI, Uvicorn, Pydantic v2 & Pydantic Settings, `aiohttp`, `aiohttp-socks`, `asyncio`, SQLite (stdlib `sqlite3` WAL mode), `pytest` + `pytest-asyncio` + `httpx`.
 - **Built-in Node.js Fallback Runtime (`lib/proxy-pool-engine.ts`)**: Native `node:net`, `node:tls`, `node:dns/promises`, `node:crypto`, `node:fs`.
 
 ---

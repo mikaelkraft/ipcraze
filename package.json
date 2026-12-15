@@ -16,10 +16,16 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@neon/auth": "^0.8.2",
+    "@neon/config": "^1.14.21",
+    "@neon/env": "^2.1.24",
+    "@neon/functions": "^0.11.0",
+    "@neon/realtime": "^0.2.3",
+    "@neondatabase/serverless": "^1.2.2",
     "clsx": "^2.1.1",
     "lucide-react": "^0.553.0",
     "motion": "^12.23.24",
-    "next": "^15.4.9",
+    "next": "^16.5.1",
     "pg": "^8.16.0",
     "postcss": "^8.5.6",
     "react": "^19.2.1",

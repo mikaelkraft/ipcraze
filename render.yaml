@@ -16,8 +16,27 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
-      # Recommended: Neon PostgreSQL connection string (postgres://user:pass@ep-...neon.tech/neondb?sslmode=require)
+      # Recommended: Neon PostgreSQL connection strings (pooled + direct)
       - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
+      # Neon Branch, Auth, Functions & Realtime (pulled via `neon deploy`)
+      - key: NEON_BRANCH
+        sync: false
+      - key: NEON_BRANCH_ID
+        sync: false
+      - key: NEON_AUTH_BASE_URL
+        sync: false
+      - key: NEON_AUTH_JWKS_URL
+        sync: false
+      - key: NEON_AUTH_COOKIE_SECRET
+        sync: false
+      - key: NEON_FUNCTION_HOST_SUFFIX
+        sync: false
+      - key: NEON_REALTIME_URL
+        sync: false
+      - key: NEON_REALTIME_SECRET
         sync: false
       # Required: Set a strong random secret for Master Admin access in Render Dashboard
       - key: PROXY_POOL_API_KEY

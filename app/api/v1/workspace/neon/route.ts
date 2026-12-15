@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getPoolEngine } from '@/lib/proxy-pool-engine';
 import { getKeepAwakeStatus } from '@/lib/keep-awake';
 import { getEmailDeliveryStatus } from '@/lib/email-delivery';
+import { pingNeonDatabase } from '@/lib/neon-db';
+import { isNeonAuthConfigured } from '@/lib/auth/server';
+import { getNeonFunctionsStatus, invokeNeonHelloFunction } from '@/lib/neon-functions';
+import { getNeonRealtimeStatus } from '@/lib/neon-realtime';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,15 +27,26 @@ export async function GET(req: NextRequest) {
   const principal = engine.authenticateToken(extractAdminKey(req), true);
   if (!principal) {
     return NextResponse.json(
-      { detail: 'Valid Admin PROXY_POOL_API_KEY is required.' },
+      { detail: 'Valid Admin PROXY_POOL_API_KEY or ADMIN_LOGIN is required.' },
       { status: 401 }
     );
   }
 
   const emailDelivery = getEmailDeliveryStatus();
+  const checkLive = req.nextUrl.searchParams.get('check') === '1';
+  const dbCheck = checkLive ? await pingNeonDatabase() : null;
+  const fnCheck = checkLive ? await invokeNeonHelloFunction('status') : null;
+
   return NextResponse.json(
     {
       neon: engine.getNeonStatus(),
+      neon_auth: {
+        configured: isNeonAuthConfigured(),
+        base_url: process.env.NEON_AUTH_BASE_URL?.trim() || null,
+      },
+      neon_functions: getNeonFunctionsStatus(),
+      neon_realtime: getNeonRealtimeStatus(),
+      live_checks: checkLive ? { postgres: dbCheck, function_hello: fnCheck } : undefined,
       keep_awake: getKeepAwakeStatus(),
       resend_configured: emailDelivery.configured,
       email_delivery: emailDelivery,
@@ -47,21 +62,29 @@ export async function POST(req: NextRequest) {
   const principal = engine.authenticateToken(extractAdminKey(req), true);
   if (!principal) {
     return NextResponse.json(
-      { detail: 'Valid Admin PROXY_POOL_API_KEY is required.' },
+      { detail: 'Valid Admin PROXY_POOL_API_KEY or ADMIN_LOGIN is required.' },
       { status: 401 }
     );
   }
 
   const body = (await req.json().catch(() => ({}))) as {
-    action?: 'sync' | 'reload';
+    action?: 'sync' | 'reload' | 'ping_function';
   };
-  const action = body.action === 'reload' ? 'reload' : 'sync';
+  const action = body.action || 'sync';
+
+  if (action === 'ping_function') {
+    const fnRes = await invokeNeonHelloFunction('ping');
+    return NextResponse.json(fnRes, { status: fnRes.ok ? 200 : 502 });
+  }
 
   if (action === 'reload') {
     const result = await engine.reloadFromNeon();
     if (!result.status.configured) {
       return NextResponse.json(
-        { detail: 'DATABASE_URL is not configured yet. Add your Neon PostgreSQL URL in Render Environment.' },
+        {
+          detail:
+            'DATABASE_URL is not configured yet. Add your Neon PostgreSQL URL in Render Environment.',
+        },
         { status: 400 }
       );
     }

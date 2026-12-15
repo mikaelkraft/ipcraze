@@ -60,3 +60,4 @@ dist/
 *.db-wal
 *.db-shm
 
+.neon

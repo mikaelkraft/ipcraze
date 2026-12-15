@@ -33,7 +33,7 @@ function applyCorsHeaders(res: NextResponse, allowedOrigin: string) {
   }
 }
 
-export function middleware(req: NextRequest) {
+export function proxy(req: NextRequest) {
   const origin = req.headers.get('origin');
   const allowedOrigin = resolveAllowedOrigin(origin);
 

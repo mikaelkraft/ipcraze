@@ -47,6 +47,7 @@ import {
   getNeonPersistenceStatus,
   isNeonConfigured,
   loadStateFromNeon,
+  recordLiveEventToNeon,
   saveStateToNeon,
   type NeonPersistenceStatus,
 } from './neon-db';
@@ -1226,15 +1227,28 @@ class ProxyPoolEngine {
   }
 
   private recordEvent(kind: AuditEventKind, message: string, detail: string | null = null) {
-    this.events.unshift({
+    const evt: AuditEvent = {
       id: crypto.randomBytes(6).toString('hex'),
       timestamp: new Date().toISOString(),
       kind,
       message,
       detail,
-    });
+    };
+    this.events.unshift(evt);
     if (this.events.length > MAX_AUDIT_EVENTS) {
       this.events.length = MAX_AUDIT_EVENTS;
+    }
+    if (
+      isNeonConfigured() &&
+      process.env.NEXT_PHASE !== 'phase-production-build' &&
+      process.env.NODE_ENV !== 'test'
+    ) {
+      void recordLiveEventToNeon({
+        id: evt.id,
+        kind: evt.kind,
+        message: evt.message,
+        detail: evt.detail,
+      });
     }
   }
 

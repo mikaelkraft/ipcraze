@@ -6,6 +6,7 @@ const root = process.cwd();
 const stashDir = path.join(root, '.pages-export-stash');
 const itemsToStash = [
   { src: path.join(root, 'app', 'api'), dest: path.join(stashDir, 'api') },
+  { src: path.join(root, 'proxy.ts'), dest: path.join(stashDir, 'proxy.ts') },
   { src: path.join(root, 'middleware.ts'), dest: path.join(stashDir, 'middleware.ts') },
 ];
 

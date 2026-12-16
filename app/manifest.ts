@@ -7,14 +7,26 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'IPcraze — Rotating Proxy Pool & Control Plane',
     short_name: 'IPcraze',
     description:
-      'Self-hosted rotating proxy pool microservice in Python FastAPI and Next.js with concurrent echo validation, latency-weighted rotation, and instant eviction.',
+      'Self-hosted rotating proxy pool microservice in Python FastAPI and Next.js with concurrent echo validation, latency-weighted rotation, sticky sessions, and AI-agent-ready REST API.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#090d16',
-    theme_color: '#f97316',
+    background_color: '#050b14',
+    theme_color: '#f05e0c',
     icons: [
       {
-        src: '/ipcraze-logo-dark.svg',
+        src: '/icon-192.png',
+        sizes: '192x192',
+        type: 'image/png',
+        purpose: 'any',
+      },
+      {
+        src: '/icon-512.png',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
+      {
+        src: '/favicon.svg',
         sizes: 'any',
         type: 'image/svg+xml',
       },

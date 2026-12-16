@@ -1,10 +1,17 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import {
   Plus_Jakarta_Sans,
   Public_Sans,
   Noto_Sans_Mono,
   Syne,
 } from 'next/font/google';
+import {
+  DEFAULT_DESCRIPTION,
+  DEFAULT_TITLE,
+  OG_IMAGE_META,
+  SITE_NAME,
+  SITE_URL,
+} from '@/lib/seo';
 import './globals.css';
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -31,37 +38,23 @@ const syne = Syne({
   variable: '--font-brand',
 });
 
-function resolveSiteUrl(): string {
-  const raw = (
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    process.env.APP_URL ||
-    'https://ipcraze.pages.dev'
-  )
-    .trim()
-    .replace(/\/+$/, '');
-  if (!raw) return 'https://ipcraze.pages.dev';
-  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-  try {
-    return new URL(withScheme).origin;
-  } catch {
-    return 'https://ipcraze.pages.dev';
-  }
-}
-
-const SITE_URL = resolveSiteUrl();
-
-const SITE_TITLE = 'IPcraze — Self-Hosted Rotating Proxy Pool & Control Plane';
-const SITE_DESCRIPTION =
-  'Self-hosted, high-concurrency rotating proxy pool microservice (Python FastAPI & Next.js) with concurrent echo validation, latency-weighted HTTP/SOCKS4/SOCKS5 rotation, sticky exit sessions, instant eviction, and Neon PostgreSQL persistence.';
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: dark)', color: '#050b14' },
+    { media: '(prefers-color-scheme: light)', color: '#f8fafc' },
+  ],
+  width: 'device-width',
+  initialScale: 1,
+};
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: SITE_TITLE,
+    default: DEFAULT_TITLE,
     template: '%s | IPcraze',
   },
-  description: SITE_DESCRIPTION,
-  applicationName: 'IPcraze',
+  description: DEFAULT_DESCRIPTION,
+  applicationName: SITE_NAME,
   keywords: [
     'rotating proxy pool',
     'self-hosted proxy',
@@ -71,15 +64,27 @@ export const metadata: Metadata = {
     'http connect proxy gateway',
     'proxy validator',
     'web scraping proxy api',
+    'ai agent proxy api',
     'ipcraze',
     'open source proxy manager',
   ],
   authors: [{ name: 'Mikael Kraft', url: 'https://x.com/mikaelkraft' }],
   creator: 'Mikael Kraft',
-  publisher: 'IPcraze',
+  publisher: SITE_NAME,
   category: 'technology',
   alternates: {
     canonical: '/',
+  },
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+      { url: '/favicon-32x32.png', type: 'image/png', sizes: '32x32' },
+      { url: '/favicon-16x16.png', type: 'image/png', sizes: '16x16' },
+      { url: '/icon-192.png', type: 'image/png', sizes: '192x192' },
+    ],
+    shortcut: ['/favicon.ico'],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
   robots: {
     index: true,
@@ -95,48 +100,52 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     url: SITE_URL,
-    siteName: 'IPcraze',
-    title: SITE_TITLE,
-    description: SITE_DESCRIPTION,
+    siteName: SITE_NAME,
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
     locale: 'en_US',
-    images: [
-      {
-        url: '/ipcraze-logo-dark.svg',
-        width: 1200,
-        height: 630,
-        alt: 'IPcraze — Rotating Proxy Pool & Control Plane',
-      },
-    ],
+    images: [OG_IMAGE_META],
   },
   twitter: {
     card: 'summary_large_image',
     creator: '@mikaelkraft',
-    title: SITE_TITLE,
-    description: SITE_DESCRIPTION,
-    images: ['/ipcraze-logo-dark.svg'],
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    images: ['/og-image.png'],
   },
 };
 
 const JSON_LD = {
   '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  name: 'IPcraze',
-  applicationCategory: 'DeveloperApplication',
-  operatingSystem: 'Linux, macOS, Windows, Docker',
-  url: SITE_URL,
-  description: SITE_DESCRIPTION,
-  license: 'https://opensource.org/licenses/MIT',
-  offers: {
-    '@type': 'Offer',
-    price: '0',
-    priceCurrency: 'USD',
-  },
-  author: {
-    '@type': 'Person',
-    name: 'Mikael Kraft',
-    url: 'https://x.com/mikaelkraft',
-  },
-  codeRepository: 'https://github.com/mikaelkraft/ipcraze',
+  '@graph': [
+    {
+      '@type': 'SoftwareApplication',
+      name: SITE_NAME,
+      applicationCategory: 'DeveloperApplication',
+      operatingSystem: 'Linux, macOS, Windows, Docker',
+      url: SITE_URL,
+      image: `${SITE_URL}/og-image.png`,
+      description: DEFAULT_DESCRIPTION,
+      license: 'https://opensource.org/licenses/MIT',
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+      },
+      author: {
+        '@type': 'Person',
+        name: 'Mikael Kraft',
+        url: 'https://x.com/mikaelkraft',
+      },
+      codeRepository: 'https://github.com/mikaelkraft/ipcraze',
+    },
+    {
+      '@type': 'WebSite',
+      name: SITE_NAME,
+      url: SITE_URL,
+      description: DEFAULT_DESCRIPTION,
+    },
+  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -146,7 +155,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${plusJakartaSans.variable} ${publicSans.variable} ${notoSansMono.variable} ${syne.variable}`}
     >
       <body
-        className="bg-slate-50 dark:bg-[#090d16] text-slate-900 dark:text-slate-100 font-sans antialiased selection:bg-orange-100 selection:text-orange-950 dark:selection:bg-orange-900/50 dark:selection:text-orange-100"
+        className="bg-slate-50 dark:bg-[#050b14] text-slate-900 dark:text-slate-100 font-sans antialiased selection:bg-orange-100 selection:text-orange-950 dark:selection:bg-orange-900/50 dark:selection:text-orange-100"
         suppressHydrationWarning
       >
         <script

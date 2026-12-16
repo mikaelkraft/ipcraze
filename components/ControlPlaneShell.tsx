@@ -1,13 +1,17 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
   ArrowDown,
   BookOpen,
+  Check,
   Compass,
   Github,
   KeyRound,
+  Link2,
   MapPin,
   Menu,
   Moon,
@@ -40,6 +44,23 @@ import ShimmeringGlobe, {
 
 type TabId = 'overview' | 'tester' | 'tenants' | 'config' | 'docs';
 type FontScale = 'sm' | 'md' | 'lg';
+
+const TAB_TO_PATH: Record<TabId, string> = {
+  overview: '/',
+  tester: '/relay',
+  tenants: '/tenants',
+  config: '/config',
+  docs: '/docs',
+};
+
+function pathnameToTab(pathname: string | null): TabId {
+  const clean = (pathname || '/').replace(/\/+$/, '') || '/';
+  if (clean === '/relay') return 'tester';
+  if (clean === '/tenants') return 'tenants';
+  if (clean === '/config') return 'config';
+  if (clean === '/docs') return 'docs';
+  return 'overview';
+}
 
 const FEATURED_HUB_NAMES = ['New York', 'London', 'Lagos', 'Singapore', 'Tokyo'] as const;
 
@@ -118,8 +139,15 @@ const NEXT_FONT_SCALE: Record<FontScale, FontScale> = {
   lg: 'sm',
 };
 
-export default function ControlPlaneShell() {
-  const [activeTab, setActiveTab] = useState<TabId>('overview');
+export default function ControlPlaneShell({
+  children,
+}: {
+  children?: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const activeTab: TabId = pathnameToTab(pathname);
+
   const [apiBaseUrl, setApiBaseUrl] = useState<string>(DEFAULT_API_BASE);
   const [apiKey, setApiKey] = useState<string>('');
   const [hydrated, setHydrated] = useState(false);
@@ -134,6 +162,7 @@ export default function ControlPlaneShell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [legalOpen, setLegalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<LegalTab>('terms');
+  const [copiedPageUrl, setCopiedPageUrl] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<GlobeLocationSelection | null>(null);
   const [focusHubName, setFocusHubName] = useState<string | null>(null);
 
@@ -171,7 +200,9 @@ export default function ControlPlaneShell() {
         const paymentStatus = params.get('payment_status')?.trim();
         if (reinstate) {
           setInitialReinstateToken(reinstate);
-          setActiveTab('tenants');
+          if (window.location.pathname !== '/tenants') {
+            router.replace('/tenants');
+          }
         } else if (paymentStatus) {
           setInitialPaymentReturn({
             status: paymentStatus,
@@ -179,7 +210,9 @@ export default function ControlPlaneShell() {
             ref: params.get('ref')?.trim() || undefined,
             sessionId: params.get('session_id')?.trim() || undefined,
           });
-          setActiveTab('tenants');
+          if (window.location.pathname !== '/tenants') {
+            router.replace('/tenants');
+          }
         }
       } catch {
         // Ignore storage errors in restricted environments
@@ -190,7 +223,7 @@ export default function ControlPlaneShell() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [router]);
 
   const applyFontScale = (next: FontScale) => {
     setFontScale(next);
@@ -219,13 +252,32 @@ export default function ControlPlaneShell() {
     });
   };
 
-  const selectTab = (tab: TabId) => {
-    setActiveTab(tab);
-    setMenuOpen(false);
+  const navigateToTab = useCallback(
+    (tab: TabId) => {
+      setMenuOpen(false);
+      const targetPath = TAB_TO_PATH[tab];
+      if (pathname !== targetPath) {
+        router.push(targetPath);
+      }
+      try {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch {
+        // Ignore
+      }
+    },
+    [pathname, router]
+  );
+
+  const handleCopyPageLink = async () => {
     try {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const origin = window.location.origin.replace(/\/+$/, '');
+      const cleanPath = TAB_TO_PATH[activeTab];
+      const fullUrl = cleanPath === '/' ? `${origin}/` : `${origin}${cleanPath}`;
+      await navigator.clipboard.writeText(fullUrl);
+      setCopiedPageUrl(true);
+      window.setTimeout(() => setCopiedPageUrl(false), 1800);
     } catch {
-      // Ignore
+      // Ignore clipboard failures
     }
   };
 
@@ -476,14 +528,15 @@ export default function ControlPlaneShell() {
 
   const navItems: Array<{
     id: TabId;
+    href: string;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { id: 'overview', label: 'Pool Overview', icon: Activity },
-    { id: 'tester', label: 'API Relay Tester', icon: Terminal },
-    { id: 'tenants', label: 'Tenants & Keys', icon: Users },
-    { id: 'config', label: 'Pipeline Config', icon: SlidersHorizontal },
-    { id: 'docs', label: 'API Docs', icon: BookOpen },
+    { id: 'overview', href: '/', label: 'Pool Overview', icon: Activity },
+    { id: 'tester', href: '/relay', label: 'API Relay Tester', icon: Terminal },
+    { id: 'tenants', href: '/tenants', label: 'Tenants & Keys', icon: Users },
+    { id: 'config', href: '/config', label: 'Pipeline Config', icon: SlidersHorizontal },
+    { id: 'docs', href: '/docs', label: 'API Docs', icon: BookOpen },
   ];
 
   const activeNavItem = navItems.find((n) => n.id === activeTab) ?? navItems[0];
@@ -491,6 +544,7 @@ export default function ControlPlaneShell() {
 
   return (
     <div className="relative flex min-h-screen flex-col overflow-x-clip bg-slate-50 text-slate-900 dark:bg-[#050b14] dark:text-slate-100">
+      {children}
       {/* Interactive Hero-to-Background Shimmering 3D Globe */}
       <ShimmeringGlobe
         darkMode={darkMode}
@@ -513,9 +567,9 @@ export default function ControlPlaneShell() {
               {menuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
 
-            <button
-              type="button"
-              onClick={() => selectTab('overview')}
+            <Link
+              href="/"
+              onClick={() => setMenuOpen(false)}
               className="flex items-center gap-2.5 shrink-0"
               aria-label="IPcraze Home"
             >
@@ -525,7 +579,7 @@ export default function ControlPlaneShell() {
                 alt="IPcraze"
                 className="h-7 sm:h-8 w-auto"
               />
-            </button>
+            </Link>
 
             <div className="hidden items-center gap-2 sm:flex">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-900">
@@ -547,13 +601,14 @@ export default function ControlPlaneShell() {
             className="hidden lg:flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100/70 p-1 dark:border-slate-800 dark:bg-slate-900/70"
             aria-label="Control Plane sections"
           >
-            {navItems.map(({ id, label, icon: Icon }) => {
+            {navItems.map(({ id, href, label, icon: Icon }) => {
               const active = activeTab === id;
               return (
-                <button
+                <Link
                   key={id}
-                  type="button"
-                  onClick={() => selectTab(id)}
+                  href={href}
+                  onClick={() => setMenuOpen(false)}
+                  aria-current={active ? 'page' : undefined}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     active
                       ? 'bg-white text-[#f05e0c] shadow-xs dark:bg-slate-800 dark:text-orange-400'
@@ -562,7 +617,7 @@ export default function ControlPlaneShell() {
                 >
                   <Icon className="h-3.5 w-3.5" />
                   {label}
-                </button>
+                </Link>
               );
             })}
           </nav>
@@ -597,9 +652,9 @@ export default function ControlPlaneShell() {
               <span className="font-mono text-[11px]">{FONT_SCALE_LABEL[fontScale]}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => selectTab('tenants')}
+            <Link
+              href="/tenants"
+              onClick={() => setMenuOpen(false)}
               className={`hidden sm:inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium transition-colors ${
                 apiKey
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300'
@@ -609,7 +664,7 @@ export default function ControlPlaneShell() {
             >
               <KeyRound className="h-3.5 w-3.5" />
               <span>{apiKey ? 'Key Active' : 'Unlock'}</span>
-            </button>
+            </Link>
 
             <button
               type="button"
@@ -652,13 +707,14 @@ export default function ControlPlaneShell() {
           <div className="border-t border-slate-200 bg-white/95 px-4 py-4 shadow-xl backdrop-blur-lg dark:border-slate-800 dark:bg-[#091222]/95">
             <div className="mx-auto max-w-7xl space-y-4">
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-5">
-                {navItems.map(({ id, label, icon: Icon }) => {
+                {navItems.map(({ id, href, label, icon: Icon }) => {
                   const active = activeTab === id;
                   return (
-                    <button
+                    <Link
                       key={id}
-                      type="button"
-                      onClick={() => selectTab(id)}
+                      href={href}
+                      onClick={() => setMenuOpen(false)}
+                      aria-current={active ? 'page' : undefined}
                       className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-xs font-semibold transition-colors ${
                         active
                           ? 'bg-[#f05e0c] text-white shadow-xs'
@@ -667,7 +723,7 @@ export default function ControlPlaneShell() {
                     >
                       <Icon className="h-4 w-4 shrink-0" />
                       <span>{label}</span>
-                    </button>
+                    </Link>
                   );
                 })}
               </div>
@@ -691,15 +747,27 @@ export default function ControlPlaneShell() {
                   ))}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => selectTab('tenants')}
+                    onClick={() => void handleCopyPageLink()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  >
+                    {copiedPageUrl ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-500" />
+                    ) : (
+                      <Link2 className="h-3.5 w-3.5 text-[#f05e0c]" />
+                    )}
+                    {copiedPageUrl ? 'Page Link Copied' : `Copy ${TAB_TO_PATH[activeTab]} Link`}
+                  </button>
+                  <Link
+                    href="/tenants"
+                    onClick={() => setMenuOpen(false)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                   >
                     <KeyRound className="h-3.5 w-3.5 text-[#f05e0c]" />
                     {apiKey ? 'View Active Key & API Link' : 'Unlock Admin / Get Key'}
-                  </button>
+                  </Link>
                 </div>
               </div>
             </div>
@@ -799,6 +867,20 @@ export default function ControlPlaneShell() {
 
               <button
                 type="button"
+                onClick={() => void handleCopyPageLink()}
+                title={`Copy direct link to ${TAB_TO_PATH[activeTab]}`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/70 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition-colors hover:bg-white dark:border-sky-400/20 dark:bg-slate-900/60 dark:text-slate-200 dark:hover:bg-slate-800/80"
+              >
+                {copiedPageUrl ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                ) : (
+                  <Link2 className="h-3.5 w-3.5 text-[#f05e0c]" />
+                )}
+                <span>{copiedPageUrl ? 'Copied' : 'Copy Link'}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={scrollToWorkspace}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-slate-800 dark:bg-[#f05e0c] dark:hover:bg-[#d94e04]"
               >
@@ -824,8 +906,8 @@ export default function ControlPlaneShell() {
             error={error}
             apiKey={apiKey}
             onApiKeyChange={handleApiKeyChange}
-            onNavigateToTenants={() => selectTab('tenants')}
-            onNavigateToTester={() => selectTab('tester')}
+            onNavigateToTenants={() => navigateToTab('tenants')}
+            onNavigateToTester={() => navigateToTab('tester')}
             onReplenish={handleReplenish}
             onProbeProxy={handleProbeProxy}
             onEvictProxy={handleEvictProxy}
@@ -840,7 +922,7 @@ export default function ControlPlaneShell() {
             apiBaseUrl={apiBaseUrl}
             apiKey={apiKey}
             snapshot={snapshot}
-            onNavigateToTenants={() => selectTab('tenants')}
+            onNavigateToTenants={() => navigateToTab('tenants')}
             onAfterMutation={() => loadSnapshot(true)}
           />
         )}
@@ -878,7 +960,7 @@ export default function ControlPlaneShell() {
           <ApiDocsView
             apiBaseUrl={apiBaseUrl}
             onChangeApiBaseUrl={handleChangeApiBaseUrl}
-            onNavigateToTenants={() => selectTab('tenants')}
+            onNavigateToTenants={() => navigateToTab('tenants')}
             snapshot={snapshot}
           />
         )}

@@ -710,7 +710,7 @@ export default function ControlPlaneShell() {
       {/* Interactive Hero Stage (full-visibility globe on page visit; transitions to bg on scroll) */}
       <section
         aria-label="Interactive global relay map"
-        className="pointer-events-none relative z-10 mx-auto flex min-h-[68vh] w-full max-w-7xl flex-col justify-between px-4 pb-6 pt-4 sm:min-h-[76vh] sm:px-6 sm:pb-8"
+        className="relative z-10 mx-auto flex min-h-[68vh] w-full max-w-7xl cursor-grab select-none flex-col justify-between px-4 pb-6 pt-4 touch-pan-y active:cursor-grabbing sm:min-h-[76vh] sm:px-6 sm:pb-8"
       >
         {/* Top subtle interactive hint pill */}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -748,7 +748,10 @@ export default function ControlPlaneShell() {
         </div>
 
         {/* Bottom Hero HUD Strip (keeps center sphere completely unobstructed!) */}
-        <div className="pointer-events-auto mt-auto rounded-2xl border border-slate-200/70 bg-white/50 p-4 shadow-sm backdrop-blur-md dark:border-sky-400/20 dark:bg-[#070f1d]/45 sm:p-5">
+        <div
+          data-globe-block="true"
+          className="pointer-events-auto mt-auto cursor-default select-text rounded-2xl border border-slate-200/70 bg-white/50 p-4 shadow-sm backdrop-blur-md dark:border-sky-400/20 dark:bg-[#070f1d]/45 sm:p-5"
+        >
           <div className="flex flex-col gap-3.5 lg:flex-row lg:items-end lg:justify-between">
             <div className="space-y-1">
               <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#f05e0c]">

@@ -3,8 +3,10 @@
 import React, { useEffect, useRef } from 'react';
 
 interface GlobeDot {
-  lat: number;
-  lon: number;
+  // Precomputed 3D unit-sphere coordinates (eliminates 20,000+ trig calls per frame)
+  x0: number;
+  y0: number;
+  z0: number;
   size: number;
   brightness: number;
   phase: number;
@@ -56,6 +58,9 @@ interface ProjectedHub {
   y: number;
   z: number;
 }
+
+const DEG2RAD = Math.PI / 180;
+const RAD2DEG = 180 / Math.PI;
 
 // 22 global proxy hubs that blink with radar pulses, relay arcs & interactive inspection
 export const PROXY_HUBS: ProxyHub[] = [
@@ -194,33 +199,46 @@ function formatCoords(lat: number, lon: number): string {
   return `${latStr}, ${lonStr}`;
 }
 
+function latLonToUnit(latDeg: number, lonDeg: number): { x0: number; y0: number; z0: number } {
+  const lat = latDeg * DEG2RAD;
+  const lon = lonDeg * DEG2RAD;
+  const cosLat = Math.cos(lat);
+  return {
+    x0: cosLat * Math.sin(lon),
+    y0: Math.sin(lat),
+    z0: cosLat * Math.cos(lon),
+  };
+}
+
 function buildGlobeDots(): GlobeDot[] {
   const rand = mulberry32(20261216);
   const dots: GlobeDot[] = [];
 
-  const totalSamples = 5800;
+  const totalSamples = 4400;
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
   for (let i = 0; i < totalSamples; i += 1) {
     const y = 1 - (i / (totalSamples - 1)) * 2;
     const theta = goldenAngle * i;
-    const lat = Math.asin(y) * (180 / Math.PI);
-    const lon = ((((theta * 180) / Math.PI) % 360) + 540) % 360 - 180;
+    const lat = Math.asin(y) * RAD2DEG;
+    const lon = ((((theta * RAD2DEG) % 360) + 540) % 360) - 180;
     const { land, coastal } = isLand(lat, lon);
 
     if (land) {
+      const jitterLat = Math.max(-85, Math.min(85, lat + (rand() - 0.5) * 0.9));
+      const jitterLon = lon + (rand() - 0.5) * 1.1;
+      const u = latLonToUnit(jitterLat, jitterLon);
       dots.push({
-        lat: lat + (rand() - 0.5) * 0.9,
-        lon: lon + (rand() - 0.5) * 1.1,
-        size: coastal ? 1.32 + rand() * 1.05 : 0.9 + rand() * 0.95,
-        brightness: coastal ? 0.8 + rand() * 0.2 : 0.46 + rand() * 0.45,
+        ...u,
+        size: coastal ? 1.38 + rand() * 1.05 : 0.95 + rand() * 0.95,
+        brightness: coastal ? 0.82 + rand() * 0.18 : 0.48 + rand() * 0.44,
         phase: rand() * Math.PI * 2,
         speed: 1.4 + rand() * 2.4,
         isCoastal: coastal,
       });
-    } else if (rand() < 0.065) {
+    } else if (rand() < 0.055) {
+      const u = latLonToUnit(lat, lon);
       dots.push({
-        lat,
-        lon,
+        ...u,
         size: 0.72,
         brightness: 0.16 + rand() * 0.12,
         phase: rand() * Math.PI * 2,
@@ -231,14 +249,16 @@ function buildGlobeDots(): GlobeDot[] {
   }
 
   for (const hub of PROXY_HUBS) {
-    for (let k = 0; k < 20; k += 1) {
+    for (let k = 0; k < 18; k += 1) {
       const spread = 1.0 + rand() * 4.4;
       const angle = rand() * Math.PI * 2;
+      const hLat = Math.max(-85, Math.min(85, hub.lat + Math.sin(angle) * spread));
+      const hLon = hub.lon + Math.cos(angle) * spread * 1.2;
+      const u = latLonToUnit(hLat, hLon);
       dots.push({
-        lat: Math.max(-85, Math.min(85, hub.lat + Math.sin(angle) * spread)),
-        lon: hub.lon + Math.cos(angle) * spread * 1.2,
-        size: 1.0 + rand() * 1.2,
-        brightness: 0.72 + rand() * 0.28,
+        ...u,
+        size: 1.05 + rand() * 1.2,
+        brightness: 0.74 + rand() * 0.26,
         phase: rand() * Math.PI * 2,
         speed: 1.8 + rand() * 2.8,
         isCoastal: true,
@@ -248,9 +268,6 @@ function buildGlobeDots(): GlobeDot[] {
 
   return dots;
 }
-
-const DEG2RAD = Math.PI / 180;
-const RAD2DEG = 180 / Math.PI;
 
 function projectPoint(
   latDeg: number,
@@ -296,7 +313,6 @@ function unprojectPoint(
   if (r2 > 1.0) return null;
   const z1 = Math.sqrt(Math.max(0, 1 - r2));
 
-  // Inverse of tiltLat rotation
   const cosT = Math.cos(tiltLat);
   const sinT = Math.sin(tiltLat);
   const y0 = y1 * cosT + z1 * sinT;
@@ -369,14 +385,14 @@ export default function ShimmeringGlobe({
     onSelectRef.current = onSelectLocation;
   }, [onSelectLocation]);
 
-  // Smoothly rotate globe to face a hub chosen from quick-jump buttons
+  // Smoothly glide globe to face a hub chosen from quick-jump buttons
   useEffect(() => {
     if (!focusHubName) return;
     const hub = PROXY_HUBS.find((h) => h.name === focusHubName);
     if (!hub) return;
     spinTargetRef.current = {
       lon: -hub.lon * DEG2RAD,
-      lat: Math.max(-0.55, Math.min(0.55, hub.lat * DEG2RAD * 0.65)),
+      lat: Math.max(-0.55, Math.min(0.55, hub.lat * DEG2RAD * 0.62)),
     };
   }, [focusHubName]);
 
@@ -400,22 +416,27 @@ export default function ShimmeringGlobe({
     let targetScroll = 0;
     let currentScroll = 0;
 
-    // Interactive steering, drag-to-rotate, hover & selection state
-    let autoLon = 0.45;
-    let dragLon = 0;
-    let dragLat = 0;
-    let hoverOffsetLon = 0;
-    let hoverOffsetLat = 0;
-    let targetHoverLon = 0;
-    let targetHoverLat = 0;
+    // Fluid physical rotation state (target vs damped display + flick momentum velocity!)
+    let targetLon = 0.45;
+    let displayLon = 0.45;
+    let targetLat = 15 * DEG2RAD;
+    let displayLat = 15 * DEG2RAD;
+    let velLon = 0; // radians / second (momentum after swipe/drag release)
+    let velLat = 0;
+
+    // Subtle mouse-only hover parallax (never fires on touch so release never lurches!)
     let pointerX = -9999;
     let pointerY = -9999;
+    let isMousePointer = false;
 
+    // Drag tracking with rolling velocity estimation
+    let activePointerId: number | null = null;
     let isDragging = false;
     let dragStartX = 0;
     let dragStartY = 0;
     let lastDragX = 0;
     let lastDragY = 0;
+    let lastMoveTs = 0;
     let totalDragDist = 0;
     let activePointerType = 'mouse';
 
@@ -460,36 +481,77 @@ export default function ShimmeringGlobe({
       return best;
     };
 
+    const handlePointerDown = (e: PointerEvent) => {
+      if (activePointerId !== null && e.pointerId !== activePointerId) return;
+      activePointerType = e.pointerType || 'mouse';
+      isMousePointer = activePointerType === 'mouse';
+
+      if (isMousePointer) {
+        pointerX = e.clientX;
+        pointerY = e.clientY;
+      }
+
+      if (isInteractiveUiTarget(e.target)) {
+        isDragging = false;
+        return;
+      }
+
+      activePointerId = e.pointerId;
+      isDragging = true;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      lastDragX = e.clientX;
+      lastDragY = e.clientY;
+      lastMoveTs = performance.now();
+      totalDragDist = 0;
+
+      // Catch the spinning globe gently under the user's finger/cursor
+      velLon *= 0.2;
+      velLat *= 0.2;
+      spinTargetRef.current = { lon: null, lat: null };
+    };
+
     const handlePointerMove = (e: PointerEvent) => {
       if (width <= 0 || height <= 0) return;
-      pointerX = e.clientX;
-      pointerY = e.clientY;
-      activePointerType = e.pointerType || 'mouse';
+      const pType = e.pointerType || 'mouse';
+      isMousePointer = pType === 'mouse';
 
-      if (isDragging) {
+      if (isMousePointer) {
+        pointerX = e.clientX;
+        pointerY = e.clientY;
+      }
+
+      if (isDragging && e.pointerId === activePointerId) {
+        const now = performance.now();
+        const dtMs = Math.max(4, Math.min(64, now - lastMoveTs));
         const dx = e.clientX - lastDragX;
         const dy = e.clientY - lastDragY;
         lastDragX = e.clientX;
         lastDragY = e.clientY;
+        lastMoveTs = now;
         totalDragDist += Math.hypot(dx, dy);
 
-        // Mouse drag spins freely; touch only rotates horizontally so vertical scrolling stays native
-        if (activePointerType !== 'touch' || Math.abs(dx) > Math.abs(dy) * 0.85) {
-          dragLon += dx * 0.0055;
-          if (activePointerType !== 'touch') {
-            dragLat = Math.max(-0.65, Math.min(0.65, dragLat + dy * 0.0042));
-          }
-          spinTargetRef.current = { lon: null, lat: null };
-        }
+        // Scale angular sensitivity naturally to the globe's current pixel radius
+        const radScale = 1.35 / Math.max(130, lastRadius);
+        const dLon = dx * radScale;
+        const dLat = dy * radScale * 0.85;
+
+        targetLon += dLon;
+        // Allow gentle vertical tilt on both mouse and touch drags
+        targetLat = Math.max(-0.78, Math.min(0.78, targetLat + dLat));
+
+        // Smooth exponential moving average for butter-smooth flick velocity on release
+        const instVelLon = Math.max(-9, Math.min(9, (dLon / dtMs) * 1000));
+        const instVelLat = Math.max(-4.5, Math.min(4.5, (dLat / dtMs) * 1000));
+        velLon = velLon * 0.55 + instVelLon * 0.45;
+        velLat = velLat * 0.55 + instVelLat * 0.45;
+
+        spinTargetRef.current = { lon: null, lat: null };
+        hoveredHubName = null;
         return;
       }
 
-      const nx = (e.clientX / width - 0.5) * 2;
-      const ny = (e.clientY / height - 0.5) * 2;
-      targetHoverLon = nx * 0.22;
-      targetHoverLat = ny * 0.14;
-
-      if (!isInteractiveUiTarget(e.target)) {
+      if (isMousePointer && !isInteractiveUiTarget(e.target)) {
         const hit = findNearestVisibleHub(e.clientX, e.clientY, 34);
         hoveredHubName = hit ? hit.hub.name : null;
       } else {
@@ -497,32 +559,29 @@ export default function ShimmeringGlobe({
       }
     };
 
-    const handlePointerDown = (e: PointerEvent) => {
-      pointerX = e.clientX;
-      pointerY = e.clientY;
-      activePointerType = e.pointerType || 'mouse';
+    const finishDrag = (e: PointerEvent, allowTapSelect: boolean) => {
+      if (e.pointerId !== activePointerId) return;
+      const wasDragging = isDragging;
+      isDragging = false;
+      activePointerId = null;
 
-      if (isInteractiveUiTarget(e.target)) {
-        isDragging = false;
-        return;
+      if (!wasDragging) return;
+
+      // If pointer paused before lifting finger, bleed off stale velocity so it stops cleanly
+      if (performance.now() - lastMoveTs > 90) {
+        velLon *= 0.15;
+        velLat *= 0.15;
       }
 
-      isDragging = true;
-      dragStartX = e.clientX;
-      dragStartY = e.clientY;
-      lastDragX = e.clientX;
-      lastDragY = e.clientY;
-      totalDragDist = 0;
-    };
+      if (!allowTapSelect) return;
 
-    const handlePointerUp = (e: PointerEvent) => {
-      if (!isDragging) return;
-      isDragging = false;
-
-      // Treat short taps/clicks (not drags) as location inspection clicks!
+      // Treat short taps/clicks (not swipes/drags) as location inspection clicks
       const moved = Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY);
       if (moved > 12 || totalDragDist > 16) return;
       if (isInteractiveUiTarget(e.target)) return;
+
+      velLon = 0;
+      velLat = 0;
 
       const x = e.clientX;
       const y = e.clientY;
@@ -555,7 +614,7 @@ export default function ShimmeringGlobe({
         return;
       }
 
-      // 2. Click anywhere on the spinning globe sphere -> resolve coordinates + nearest hub
+      // 2. Tap anywhere on the spinning globe sphere -> resolve coordinates + nearest hub
       const distFromCenter = Math.hypot(x - lastCx, y - lastCy);
       if (distFromCenter <= lastRadius * 1.03) {
         ripples.push({
@@ -568,7 +627,6 @@ export default function ShimmeringGlobe({
 
         const coords = unprojectPoint(x, y, lastRotLon, lastTiltLat, lastCx, lastCy, lastRadius);
         if (coords) {
-          // Check if a hub is close geographically (within 950km)
           let closestHub = PROXY_HUBS[0];
           let minKm = Infinity;
           for (const hub of PROXY_HUBS) {
@@ -613,60 +671,76 @@ export default function ShimmeringGlobe({
       }
     };
 
-    const handlePointerCancel = () => {
-      isDragging = false;
-    };
+    const handlePointerUp = (e: PointerEvent) => finishDrag(e, true);
+    const handlePointerCancel = (e: PointerEvent) => finishDrag(e, false);
 
     resize();
     window.addEventListener('resize', resize, { passive: true });
     window.addEventListener('scroll', updateScrollTarget, { passive: true });
-    window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerdown', handlePointerDown, { passive: true });
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerup', handlePointerUp, { passive: true });
     window.addEventListener('pointercancel', handlePointerCancel, { passive: true });
 
     let prevTs = performance.now();
     const startTs = prevTs;
-    const baseSpinRate = prefersReduced ? 0.055 : 0.14;
+    const baseSpinRate = prefersReduced ? 0.055 : 0.13;
 
     const drawFrame = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - prevTs) / 1000));
       prevTs = now;
       const elapsedSec = (now - startTs) / 1000;
 
-      // Smoothly interpolate scroll progress & hero-to-background geometry
-      currentScroll += (targetScroll - currentScroll) * 0.1;
+      // Frame-rate independent smooth scroll easing
+      const scrollEase = 1 - Math.exp(-8.5 * dt);
+      currentScroll += (targetScroll - currentScroll) * scrollEase;
       const s = currentScroll * currentScroll * (3 - 2 * currentScroll);
 
-      // Gentle auto-spin slows slightly when inspecting a selected location in hero mode
-      const spinDamp = isDragging ? 0 : selectedRef.current && s < 0.5 ? 0.25 : 1;
-      autoLon += dt * baseSpinRate * spinDamp;
+      if (!isDragging) {
+        // 1. Apply silky momentum inertia after user flicks/swipes the globe
+        if (Math.abs(velLon) > 0.004 || Math.abs(velLat) > 0.004) {
+          targetLon += velLon * dt;
+          targetLat = Math.max(-0.78, Math.min(0.78, targetLat + velLat * dt));
+          const friction = Math.exp(-2.6 * dt);
+          velLon *= friction;
+          velLat *= friction;
+        } else {
+          velLon = 0;
+          velLat = 0;
 
-      // Smoothly ease toward focus hub if user clicked a quick-location chip
-      if (spinTargetRef.current.lon !== null) {
-        const desiredTotal = spinTargetRef.current.lon;
-        const currentTotal = autoLon + dragLon;
-        let diff = desiredTotal - currentTotal;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        dragLon += diff * 0.08;
-        if (Math.abs(diff) < 0.015) {
-          spinTargetRef.current.lon = null;
+          // 2. Smoothly focus a hub if selected via quick-jump chip
+          if (spinTargetRef.current.lon !== null) {
+            let diff = spinTargetRef.current.lon - targetLon;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            targetLon += diff * (1 - Math.exp(-6.5 * dt));
+            if (Math.abs(diff) < 0.006) {
+              spinTargetRef.current.lon = null;
+            }
+          } else {
+            // 3. Gentle continuous ambient Earth rotation
+            const spinDamp = selectedRef.current && s < 0.5 ? 0.2 : 1;
+            targetLon += baseSpinRate * spinDamp * dt;
+          }
+
+          if (spinTargetRef.current.lat !== null) {
+            const diffLat = spinTargetRef.current.lat - targetLat;
+            targetLat += diffLat * (1 - Math.exp(-6.5 * dt));
+            if (Math.abs(diffLat) < 0.006) {
+              spinTargetRef.current.lat = null;
+            }
+          }
         }
       }
-      if (spinTargetRef.current.lat !== null) {
-        const diffLat = spinTargetRef.current.lat - (15 * DEG2RAD + dragLat);
-        dragLat += diffLat * 0.08;
-        if (Math.abs(diffLat) < 0.01) {
-          spinTargetRef.current.lat = null;
-        }
-      }
 
-      hoverOffsetLon += (targetHoverLon - hoverOffsetLon) * 0.05;
-      hoverOffsetLat += (targetHoverLat - hoverOffsetLat) * 0.05;
+      // Frame-rate independent spring follow (eliminates stepped/robotic pointer quantization!)
+      const followRate = isDragging ? 24 : 11;
+      const followEase = 1 - Math.exp(-followRate * dt);
+      displayLon += (targetLon - displayLon) * followEase;
+      displayLat += (targetLat - displayLat) * followEase;
 
-      const rotLon = autoLon + dragLon + hoverOffsetLon * (1 - s * 0.4);
-      const tiltLat = Math.max(-0.7, Math.min(0.7, 15 * DEG2RAD + dragLat + hoverOffsetLat * 0.6));
+      const rotLon = displayLon;
+      const tiltLat = displayLat;
       const isDark = darkRef.current;
 
       ctx.clearRect(0, 0, width, height);
@@ -747,47 +821,63 @@ export default function ShimmeringGlobe({
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
       ctx.fill();
 
-      // 3. Shimmering dotted continents & sparkling coastlines
+      // 3. Fast 60fps shimmering dotted continents (precomputed 3D vectors + 4 trig calls total)
+      const cosR = Math.cos(rotLon);
+      const sinR = Math.sin(rotLon);
+      const cosT = Math.cos(tiltLat);
+      const sinT = Math.sin(tiltLat);
+      const themeAlphaMul = (isDark ? 1.0 : 0.78) * intensity;
+
       for (let i = 0; i < dots.length; i += 1) {
         const d = dots[i];
-        const p = projectPoint(d.lat, d.lon, rotLon, tiltLat, cx, cy, radius);
-        if (p.z < -0.08) continue;
+        const rx = d.x0 * cosR + d.z0 * sinR;
+        const rz = -d.x0 * sinR + d.z0 * cosR;
+        const pz = d.y0 * sinT + rz * cosT;
+        if (pz < -0.06) continue;
 
-        const depthFactor = Math.max(0, Math.min(1, (p.z + 0.08) / 1.08));
-        const rimBoost = Math.pow(1 - Math.abs(p.z), 2.2) * 0.65;
+        const ry = d.y0 * cosT - rz * sinT;
+        const px = cx + rx * radius;
+        const py = cy - ry * radius;
+
+        const depthFactor = Math.max(0, Math.min(1, (pz + 0.06) / 1.06));
+        const rimBoost = (1 - Math.abs(pz)) * (1 - Math.abs(pz)) * 0.65;
         const shimmer = 0.58 + 0.42 * Math.sin(elapsedSec * d.speed + d.phase);
 
-        const pdx = p.x - pointerX;
-        const pdy = p.y - pointerY;
-        const pDistSq = pdx * pdx + pdy * pdy;
-        const hoverBoost = pDistSq < 19600 ? (1 - Math.sqrt(pDistSq) / 140) * 0.45 : 0;
+        let hoverBoost = 0;
+        if (isMousePointer && !isDragging) {
+          const pdx = px - pointerX;
+          const pdy = py - pointerY;
+          const pDistSq = pdx * pdx + pdy * pdy;
+          if (pDistSq < 16900) {
+            hoverBoost = (1 - Math.sqrt(pDistSq) / 130) * 0.45;
+          }
+        }
 
         const alpha = Math.min(
           1,
           (d.brightness * depthFactor * shimmer + rimBoost * d.brightness + hoverBoost) *
-            (isDark ? 1.0 : 0.78) *
-            intensity
+            themeAlphaMul
         );
         if (alpha < 0.05) continue;
 
-        const dotRadius = d.size * (0.7 + depthFactor * 0.48 + hoverBoost * 0.58);
+        const dotRadius = d.size * (0.7 + depthFactor * 0.48 + hoverBoost * 0.55);
         if (hoverBoost > 0.18) {
           ctx.fillStyle = isDark
-            ? `rgba(251, 146, 60, ${alpha.toFixed(3)})`
-            : `rgba(234, 88, 12, ${alpha.toFixed(3)})`;
+            ? `rgba(251, 146, 60, ${alpha.toFixed(2)})`
+            : `rgba(234, 88, 12, ${alpha.toFixed(2)})`;
         } else if (isDark) {
           ctx.fillStyle =
             d.isCoastal && shimmer > 0.82
-              ? `rgba(224, 242, 254, ${alpha.toFixed(3)})`
-              : `rgba(96, 205, 255, ${alpha.toFixed(3)})`;
+              ? `rgba(224, 242, 254, ${alpha.toFixed(2)})`
+              : `rgba(96, 205, 255, ${alpha.toFixed(2)})`;
         } else {
           ctx.fillStyle = d.isCoastal
-            ? `rgba(3, 105, 161, ${alpha.toFixed(3)})`
-            : `rgba(14, 165, 233, ${(alpha * 0.85).toFixed(3)})`;
+            ? `rgba(3, 105, 161, ${alpha.toFixed(2)})`
+            : `rgba(14, 165, 233, ${(alpha * 0.85).toFixed(2)})`;
         }
 
         ctx.beginPath();
-        ctx.arc(p.x, p.y, dotRadius, 0, Math.PI * 2);
+        ctx.arc(px, py, dotRadius, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -878,7 +968,6 @@ export default function ShimmeringGlobe({
         ctx.arc(item.x, item.y, isHovered || isSelected ? 3.8 : 2.7, 0, Math.PI * 2);
         ctx.fill();
 
-        // Subtle crisp city labels for prominent front-facing hubs while in Hero Mode
         if (s < 0.65 && item.z > 0.42 && !isSelected && (item.hub.accent === 'orange' || isHovered)) {
           const labelAlpha = (1 - s / 0.65) * Math.min(1, (item.z - 0.35) * 1.8) * (isHovered ? 1 : 0.78);
           ctx.save();
@@ -924,7 +1013,6 @@ export default function ShimmeringGlobe({
           const calloutAlpha = Math.min(1, (sp.z + 0.08) * 2.2) * (1 - s * 0.45);
           ctx.save();
 
-          // Rotating crosshair reticle
           ctx.strokeStyle = `rgba(249, 115, 22, ${(0.95 * calloutAlpha).toFixed(3)})`;
           ctx.lineWidth = 1.6;
           ctx.beginPath();
@@ -936,7 +1024,6 @@ export default function ShimmeringGlobe({
           ctx.arc(sp.x, sp.y, 3.6, 0, Math.PI * 2);
           ctx.fill();
 
-          // Leader line + callout badge
           const goLeft = sp.x > width * 0.62;
           const title = activeSelection.isHub
             ? `${activeSelection.name}, ${activeSelection.iso}`
@@ -1024,8 +1111,8 @@ export default function ShimmeringGlobe({
     return () => {
       window.removeEventListener('resize', resize);
       window.removeEventListener('scroll', updateScrollTarget);
-      window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
       if (rafId) window.cancelAnimationFrame(rafId);

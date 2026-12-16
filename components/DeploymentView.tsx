@@ -26,8 +26,12 @@ export default function DeploymentView({
   onChangeApiBaseUrl,
   snapshot,
 }: DeploymentViewProps) {
-  const defaultApiBase =
-    (process.env.NEXT_PUBLIC_API_BASE_URL || '').trim().replace(/\/+$/, '') || '/api/v1';
+  const rawDefaultApi = (process.env.NEXT_PUBLIC_API_BASE_URL || '').trim().replace(/\/+$/, '');
+  const defaultApiBase = !rawDefaultApi
+    ? '/api/v1'
+    : rawDefaultApi.startsWith('/') || /^https?:\/\//i.test(rawDefaultApi)
+      ? rawDefaultApi
+      : `https://${rawDefaultApi}`;
   const [customUrl, setCustomUrl] = useState(
     apiBaseUrl === defaultApiBase ? '' : apiBaseUrl
   );

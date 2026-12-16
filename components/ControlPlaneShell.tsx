@@ -37,8 +37,14 @@ interface PaymentReturnInfo {
   sessionId?: string;
 }
 
-const DEFAULT_API_BASE =
-  (process.env.NEXT_PUBLIC_API_BASE_URL || '').trim().replace(/\/+$/, '') || '/api/v1';
+function normalizeDefaultApiBase(raw: string | undefined): string {
+  const trimmed = (raw || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '/api/v1';
+  if (trimmed.startsWith('/') || /^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+const DEFAULT_API_BASE = normalizeDefaultApiBase(process.env.NEXT_PUBLIC_API_BASE_URL);
 
 const STORAGE_API_KEY = 'ipcraze_api_key';
 const STORAGE_API_BASE = 'ipcraze_api_base';

@@ -3,13 +3,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
+  ArrowDown,
+  BookOpen,
+  Compass,
   Github,
   KeyRound,
+  MapPin,
   Menu,
   Moon,
   Play,
   RefreshCw,
-  Server,
   SlidersHorizontal,
   Sun,
   Terminal,
@@ -28,12 +31,53 @@ import PoolOverview from './PoolOverview';
 import ApiRelayTester from './ApiRelayTester';
 import TenantsView from './TenantsView';
 import PipelineConfigView from './PipelineConfigView';
-import DeploymentView from './DeploymentView';
+import ApiDocsView from './ApiDocsView';
 import LegalModal, { type LegalTab } from './LegalModal';
-import ShimmeringGlobe from './ShimmeringGlobe';
+import ShimmeringGlobe, {
+  PROXY_HUBS,
+  type GlobeLocationSelection,
+} from './ShimmeringGlobe';
 
-type TabId = 'overview' | 'tester' | 'tenants' | 'config' | 'deployment';
+type TabId = 'overview' | 'tester' | 'tenants' | 'config' | 'docs';
 type FontScale = 'sm' | 'md' | 'lg';
+
+const FEATURED_HUB_NAMES = ['New York', 'London', 'Lagos', 'Singapore', 'Tokyo'] as const;
+
+const TAB_HERO_COPY: Record<
+  TabId,
+  { eyebrow: string; title: string; subtitle: string; cta: string }
+> = {
+  overview: {
+    eyebrow: 'Global Rotating Proxy Control Plane',
+    title: 'Live Proxy Pool & Telemetry',
+    subtitle: 'Tap any glowing node on the globe to inspect regional hubs, then scroll to explore the pool.',
+    cta: 'Scroll to Pool',
+  },
+  tester: {
+    eyebrow: 'Interactive Relay Console',
+    title: 'API Relay Tester',
+    subtitle: 'Inspect global routing nodes above, then scroll down to execute live proxied HTTP relays.',
+    cta: 'Open Tester',
+  },
+  tenants: {
+    eyebrow: 'Access & API Key Management',
+    title: 'Tenants & API Keys',
+    subtitle: 'Spin the globe to explore edge coverage, then scroll down to unlock admin or manage keys.',
+    cta: 'Manage Keys',
+  },
+  config: {
+    eyebrow: 'Harvester & Verification Engine',
+    title: 'Pipeline Configuration',
+    subtitle: 'Configure automated proxy sourcing, validation thresholds, and webhook alerts below.',
+    cta: 'Configure Pipeline',
+  },
+  docs: {
+    eyebrow: 'Developer & AI Agent Integration',
+    title: 'API Documentation',
+    subtitle: 'Connect external apps and AI coding agents via IPCRAZE_API_BASE and IPCRAZE_API_KEY.',
+    cta: 'Read API Docs',
+  },
+};
 
 interface PaymentReturnInfo {
   status: string;
@@ -90,6 +134,8 @@ export default function ControlPlaneShell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [legalOpen, setLegalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<LegalTab>('terms');
+  const [selectedLocation, setSelectedLocation] = useState<GlobeLocationSelection | null>(null);
+  const [focusHubName, setFocusHubName] = useState<string | null>(null);
 
   const [initialReinstateToken, setInitialReinstateToken] = useState<string | null>(null);
   const [initialPaymentReturn, setInitialPaymentReturn] = useState<PaymentReturnInfo | null>(null);
@@ -176,6 +222,34 @@ export default function ControlPlaneShell() {
   const selectTab = (tab: TabId) => {
     setActiveTab(tab);
     setMenuOpen(false);
+    try {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      // Ignore
+    }
+  };
+
+  const scrollToWorkspace = () => {
+    const el = document.getElementById('control-plane-workspace');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const handleSelectFeaturedHub = (hubName: string) => {
+    const hub = PROXY_HUBS.find((h) => h.name === hubName);
+    if (!hub) return;
+    setFocusHubName(hub.name);
+    setSelectedLocation({
+      name: hub.name,
+      country: hub.country,
+      iso: hub.iso,
+      role: hub.role,
+      lat: hub.lat,
+      lon: hub.lon,
+      accent: hub.accent,
+      isHub: true,
+    });
   };
 
   const handleApiKeyChange = useCallback((nextKey: string) => {
@@ -409,18 +483,24 @@ export default function ControlPlaneShell() {
     { id: 'tester', label: 'API Relay Tester', icon: Terminal },
     { id: 'tenants', label: 'Tenants & Keys', icon: Users },
     { id: 'config', label: 'Pipeline Config', icon: SlidersHorizontal },
-    { id: 'deployment', label: 'Deployment', icon: Server },
+    { id: 'docs', label: 'API Docs', icon: BookOpen },
   ];
 
   const activeNavItem = navItems.find((n) => n.id === activeTab) ?? navItems[0];
+  const heroCopy = TAB_HERO_COPY[activeTab];
 
   return (
     <div className="relative flex min-h-screen flex-col overflow-x-clip bg-slate-50 text-slate-900 dark:bg-[#050b14] dark:text-slate-100">
-      {/* Realistic Animated Shimmering Dotted Half-Globe Background */}
-      <ShimmeringGlobe darkMode={darkMode} />
+      {/* Interactive Hero-to-Background Shimmering 3D Globe */}
+      <ShimmeringGlobe
+        darkMode={darkMode}
+        selectedLocation={selectedLocation}
+        onSelectLocation={setSelectedLocation}
+        focusHubName={focusHubName}
+      />
 
       {/* Top Header with Hamburger Menu & Font Resizing */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/65 backdrop-blur-lg dark:border-slate-800/70 dark:bg-[#050b14]/65">
+      <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/55 backdrop-blur-lg dark:border-sky-400/15 dark:bg-[#050b14]/55">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -627,8 +707,112 @@ export default function ControlPlaneShell() {
         )}
       </header>
 
-      {/* Main Content */}
-      <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+      {/* Interactive Hero Stage (full-visibility globe on page visit; transitions to bg on scroll) */}
+      <section
+        aria-label="Interactive global relay map"
+        className="pointer-events-none relative z-10 mx-auto flex min-h-[68vh] w-full max-w-7xl flex-col justify-between px-4 pb-6 pt-4 sm:min-h-[76vh] sm:px-6 sm:pb-8"
+      >
+        {/* Top subtle interactive hint pill */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200/70 bg-white/45 px-3 py-1 text-[11px] font-medium text-slate-700 backdrop-blur-md dark:border-sky-400/20 dark:bg-[#070f1d]/45 dark:text-sky-200">
+            <Compass className="h-3.5 w-3.5 text-[#f05e0c]" />
+            <span>Tap any location or drag the globe · {PROXY_HUBS.length} global hubs</span>
+          </div>
+
+          {selectedLocation && (
+            <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-orange-300/70 bg-white/75 px-3 py-1 text-xs font-medium text-slate-900 shadow-sm backdrop-blur-md dark:border-orange-400/40 dark:bg-[#070f1d]/75 dark:text-slate-100">
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#f05e0c]" />
+              <span className="font-semibold">
+                {selectedLocation.name}
+                {selectedLocation.isHub ? `, ${selectedLocation.country}` : ''}
+              </span>
+              <span className="hidden font-mono text-[11px] text-slate-500 dark:text-sky-300 sm:inline">
+                ({Math.abs(selectedLocation.lat).toFixed(1)}°
+                {selectedLocation.lat >= 0 ? 'N' : 'S'},{' '}
+                {Math.abs(selectedLocation.lon).toFixed(1)}°
+                {selectedLocation.lon >= 0 ? 'E' : 'W'})
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedLocation(null);
+                  setFocusHubName(null);
+                }}
+                aria-label="Clear selected globe location"
+                className="ml-0.5 rounded-full p-0.5 text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-white"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Hero HUD Strip (keeps center sphere completely unobstructed!) */}
+        <div className="pointer-events-auto mt-auto rounded-2xl border border-slate-200/70 bg-white/50 p-4 shadow-sm backdrop-blur-md dark:border-sky-400/20 dark:bg-[#070f1d]/45 sm:p-5">
+          <div className="flex flex-col gap-3.5 lg:flex-row lg:items-end lg:justify-between">
+            <div className="space-y-1">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#f05e0c]">
+                {heroCopy.eyebrow}
+              </p>
+              <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
+                {heroCopy.title}
+              </h1>
+              <p className="max-w-2xl text-xs text-slate-600 dark:text-slate-300 sm:text-sm">
+                {selectedLocation ? (
+                  <>
+                    Inspecting{' '}
+                    <strong className="text-slate-900 dark:text-white">
+                      {selectedLocation.name}
+                      {selectedLocation.isHub ? `, ${selectedLocation.country}` : ''}
+                    </strong>{' '}
+                    — {selectedLocation.role}.
+                  </>
+                ) : (
+                  heroCopy.subtitle
+                )}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {FEATURED_HUB_NAMES.map((hubName) => {
+                  const isFocused = selectedLocation?.name === hubName;
+                  return (
+                    <button
+                      key={hubName}
+                      type="button"
+                      onClick={() => handleSelectFeaturedHub(hubName)}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                        isFocused
+                          ? 'bg-[#f05e0c] text-white shadow-xs'
+                          : 'border border-slate-200/80 bg-white/60 text-slate-700 hover:bg-white dark:border-sky-400/20 dark:bg-slate-900/50 dark:text-slate-200 dark:hover:bg-slate-800/80'
+                      }`}
+                    >
+                      {hubName}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={scrollToWorkspace}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-slate-800 dark:bg-[#f05e0c] dark:hover:bg-[#d94e04]"
+              >
+                <span>{heroCopy.cta}</span>
+                <ArrowDown className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Main Content Workspace (overlays globe cleanly as user scrolls) */}
+      <main
+        id="control-plane-workspace"
+        data-globe-block="true"
+        className="relative z-10 mx-auto w-full max-w-7xl flex-1 scroll-mt-20 px-4 pb-10 pt-2 sm:px-6"
+      >
         {activeTab === 'overview' && (
           <PoolOverview
             snapshot={snapshot}
@@ -687,17 +871,18 @@ export default function ControlPlaneShell() {
           />
         )}
 
-        {activeTab === 'deployment' && (
-          <DeploymentView
+        {activeTab === 'docs' && (
+          <ApiDocsView
             apiBaseUrl={apiBaseUrl}
             onChangeApiBaseUrl={handleChangeApiBaseUrl}
+            onNavigateToTenants={() => selectTab('tenants')}
             snapshot={snapshot}
           />
         )}
       </main>
 
       {/* Minimal Footer */}
-      <footer className="relative z-10 border-t border-slate-200/70 bg-white/60 py-4 text-xs text-slate-600 backdrop-blur-md dark:border-slate-800/70 dark:bg-[#050b14]/60 dark:text-slate-400">
+      <footer className="relative z-10 border-t border-slate-200/70 bg-white/50 py-4 text-xs text-slate-600 backdrop-blur-md dark:border-sky-400/15 dark:bg-[#050b14]/50 dark:text-slate-400">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-2">
             <span>&copy; {new Date().getFullYear()}</span>

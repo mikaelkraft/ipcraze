@@ -494,7 +494,7 @@ export default function TenantsView({
   return (
     <div className="space-y-6 max-w-5xl">
       {/* 1. User API Key Portal (Free Self-Service OR Paid Team Mode Checkout) */}
-      <section className="rounded-xl border border-slate-200/75 dark:border-slate-700/50 bg-white/70 dark:bg-[#091222]/58 backdrop-blur-md p-5 sm:p-6 space-y-4">
+      <section className="rounded-xl border border-slate-200/75 dark:border-sky-400/15 bg-white/55 dark:bg-[#070f1d]/45 backdrop-blur-md p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             {chargeForTeamMode ? (
@@ -965,7 +965,7 @@ export default function TenantsView({
       </section>
 
       {/* 2. Admin Session Unlock */}
-      <section className="rounded-xl border border-slate-200/75 dark:border-slate-700/50 bg-white/70 dark:bg-[#091222]/58 backdrop-blur-md p-5 sm:p-6 space-y-4">
+      <section className="rounded-xl border border-slate-200/75 dark:border-sky-400/15 bg-white/55 dark:bg-[#070f1d]/45 backdrop-blur-md p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3">
             {adminUnlocked ? (
@@ -1102,7 +1102,7 @@ export default function TenantsView({
 
       {/* 4. Deployment Mode & 90-Day Inactivity Retention */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section className="rounded-xl border border-slate-200/75 dark:border-slate-700/50 bg-white/70 dark:bg-[#091222]/58 backdrop-blur-md p-5 sm:p-6 space-y-4">
+        <section className="rounded-xl border border-slate-200/75 dark:border-sky-400/15 bg-white/55 dark:bg-[#070f1d]/45 backdrop-blur-md p-5 sm:p-6 space-y-4">
           <div className="flex items-start gap-3">
             <Users className="mt-0.5 h-5 w-5 text-slate-600 dark:text-slate-400 shrink-0" aria-hidden="true" />
             <div>
@@ -1155,7 +1155,7 @@ export default function TenantsView({
         </section>
 
         {/* Minimal-Management 90-Day Inactivity Policy */}
-        <section className="rounded-xl border border-slate-200/75 dark:border-slate-700/50 bg-white/70 dark:bg-[#091222]/58 backdrop-blur-md p-5 sm:p-6 space-y-4">
+        <section className="rounded-xl border border-slate-200/75 dark:border-sky-400/15 bg-white/55 dark:bg-[#070f1d]/45 backdrop-blur-md p-5 sm:p-6 space-y-4">
           <div className="flex items-start gap-3">
             <Clock className="mt-0.5 h-5 w-5 text-slate-600 dark:text-slate-400 shrink-0" aria-hidden="true" />
             <div>
@@ -1236,7 +1236,7 @@ export default function TenantsView({
       </div>
 
       {/* 5. Tenant Registry & User Eviction Table */}
-      <section className="rounded-xl border border-slate-200/75 dark:border-slate-700/50 bg-white/70 dark:bg-[#091222]/58 backdrop-blur-md overflow-hidden">
+      <section className="rounded-xl border border-slate-200/75 dark:border-sky-400/15 bg-white/55 dark:bg-[#070f1d]/45 backdrop-blur-md overflow-hidden">
         <div className="border-b border-slate-200 dark:border-slate-800 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -1418,7 +1418,7 @@ export default function TenantsView({
 
       {/* 6. Master Key Guide & Rotation Generator (Admin Only) */}
       {adminUnlocked && (
-        <section className="rounded-xl border border-slate-200/75 dark:border-slate-700/50 bg-white/70 dark:bg-[#091222]/58 backdrop-blur-md p-5 sm:p-6 space-y-4">
+        <section className="rounded-xl border border-slate-200/75 dark:border-sky-400/15 bg-white/55 dark:bg-[#070f1d]/45 backdrop-blur-md p-5 sm:p-6 space-y-4">
           <div className="flex items-start gap-3">
             <KeyRound className="mt-0.5 h-5 w-5 text-slate-600 dark:text-slate-400 shrink-0" aria-hidden="true" />
             <div className="flex-1">

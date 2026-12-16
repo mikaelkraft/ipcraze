@@ -177,7 +177,7 @@ curl -X POST "$IPCRAZE_API_BASE/proxies/lease" \\
   };
 
   return (
-    <section className="rounded-xl border border-slate-200/75 dark:border-slate-700/50 bg-white/70 dark:bg-[#091222]/60 backdrop-blur-md p-5 sm:p-6 space-y-4 shadow-xs">
+    <section className="rounded-xl border border-slate-200/75 dark:border-sky-400/15 bg-white/55 dark:bg-[#070f1d]/45 backdrop-blur-md p-5 sm:p-6 space-y-4 shadow-xs">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/10 text-[#f05e0c]">

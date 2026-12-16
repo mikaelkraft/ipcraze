@@ -216,7 +216,7 @@ export default function ApiRelayTester({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/75 bg-white/70 p-5 shadow-xs backdrop-blur-md dark:border-slate-700/50 dark:bg-[#091222]/58">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/75 bg-white/55 p-5 shadow-xs backdrop-blur-md dark:border-sky-400/15 dark:bg-[#070f1d]/45">
         <div>
           <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
             API Relay & Lease Tester
@@ -256,7 +256,7 @@ export default function ApiRelayTester({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <form
           onSubmit={handleRelay}
-          className="space-y-4 rounded-2xl border border-slate-200/75 bg-white/70 p-5 shadow-xs backdrop-blur-md dark:border-slate-700/50 dark:bg-[#091222]/58 lg:col-span-7"
+          className="space-y-4 rounded-2xl border border-slate-200/75 bg-white/55 p-5 shadow-xs backdrop-blur-md dark:border-sky-400/15 dark:bg-[#070f1d]/45 lg:col-span-7"
         >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             <div className="sm:col-span-1">
@@ -453,7 +453,7 @@ export default function ApiRelayTester({
         </form>
 
         <div className="space-y-4 lg:col-span-5">
-          <div className="rounded-2xl border border-slate-200/75 bg-white/70 p-5 shadow-xs backdrop-blur-md dark:border-slate-700/50 dark:bg-[#091222]/58">
+          <div className="rounded-2xl border border-slate-200/75 bg-white/55 p-5 shadow-xs backdrop-blur-md dark:border-sky-400/15 dark:bg-[#070f1d]/45">
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 <Terminal className="h-3.5 w-3.5 text-orange-500" />
@@ -508,7 +508,7 @@ export default function ApiRelayTester({
           )}
 
           {relayResult && (
-            <div className="rounded-2xl border border-slate-200/75 bg-white/70 p-5 shadow-xs backdrop-blur-md dark:border-slate-700/50 dark:bg-[#091222]/58">
+            <div className="rounded-2xl border border-slate-200/75 bg-white/55 p-5 shadow-xs backdrop-blur-md dark:border-sky-400/15 dark:bg-[#070f1d]/45">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Relay Response

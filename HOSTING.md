@@ -248,8 +248,20 @@ Ensure `CORS_ORIGINS="https://app.yourdomain.com"` is configured on `ipcraze-api
 6. Use IPcraze via **REST API** or the **Drop-in HTTP/HTTPS Forward Proxy Gateway (`:8080`)**:
    - **Drop-in Proxy URL (rotating):** `curl -x "http://ipcraze:<YOUR_KEY>@your-host:8080" https://api.ipify.org?format=json`
    - **Drop-in Proxy URL (sticky exit IP):** `curl -x "http://session-checkout1:<YOUR_KEY>@your-host:8080" https://api.ipify.org?format=json`
-   - `POST https://api.yourdomain.com/v1/proxies/lease` (supports `protocol`, `anonymity`, `country`, `session_id`)
+   - `POST https://api.yourdomain.com/v1/proxies/lease` (supports `protocols`, `anonymity`, `country`, `session_id`)
    - `POST https://api.yourdomain.com/v1/proxies/evict` (quarantine dead/blocked proxies & trigger replenishment)
    - `POST https://api.yourdomain.com/v1/relay` (single-call rotating failover with optional `session_id`)
    - `GET https://api.yourdomain.com/metrics` (Prometheus scrape endpoint; or `/api/v1/metrics` on Next.js)
+
+### Client Environment Variables for External Apps
+
+In any external app's **server-side** environment (never in browser/public `NEXT_PUBLIC_*` vars), set:
+
+```dotenv
+# Render / Next.js all-in-one backend uses /api/v1; standalone FastAPI uses /v1
+IPCRAZE_API_BASE="https://<your-render-service>.onrender.com/api/v1"
+IPCRAZE_API_KEY="ipc_your_scoped_app_key"
+```
+
+Authenticate every request with `Authorization: Bearer $IPCRAZE_API_KEY`. On HTTP `429`, respect the `Retry-After` response header; on upstream blocks when using raw leased proxies, call `POST $IPCRAZE_API_BASE/proxies/evict` with `{ "proxy_id": "<id>", "reason": "blocked" }` before leasing the next proxy.
 

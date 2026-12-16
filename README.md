@@ -67,6 +67,71 @@ manager = ProxyPoolManager(cfg)
 
 ---
 
+## Connecting External Apps (Client Environment & API Contract)
+
+Any external backend, worker, or scraper can plug into a hosted IPcraze instance using **2 server-side environment variables** (never expose `IPCRAZE_API_KEY` in client/browser bundles):
+
+```dotenv
+# Point to your Render / Next.js backend (/api/v1) or standalone FastAPI backend (/v1)
+IPCRAZE_API_BASE="https://<your-ipcraze-backend>.onrender.com/api/v1"
+IPCRAZE_API_KEY="ipc_your_issued_scoped_key"
+```
+
+### Core Endpoints (`Authorization: Bearer $IPCRAZE_API_KEY`)
+
+| Method & Path | Purpose | Key Request Fields |
+|---|---|---|
+| `POST /relay` | Single-call rotating failover HTTP request (auto-evicts dead proxies & retries) | `target_url`, `method` (`GET`/`POST`/`HEAD`), `headers`, `body`, `max_attempts` (1–5), `timeout_sec` (1–15), `protocols`, `anonymity`, `country`, `session_id` |
+| `POST /proxies/lease` | Lease a latency-weighted proxy URL (`http`/`https`/`socks4`/`socks5`) | `protocols`, `anonymity`, `country`, `session_id` |
+| `POST /proxies/evict` | Immediately quarantine a blocked/dead proxy and trigger replenishment | `proxy_id`, `reason` |
+| `GET /pool` | Verify key auth (`viewer.authenticated`) and inspect pool health (`metrics.healthy_count`) | — |
+
+### Drop-in TypeScript / Next.js Server Helper
+
+```ts
+const IPCRAZE_API_BASE = process.env.IPCRAZE_API_BASE!.replace(/\/+$/, "");
+const IPCRAZE_API_KEY = process.env.IPCRAZE_API_KEY!;
+
+export async function relayViaIPcraze(targetUrl: string, sessionId?: string) {
+  const res = await fetch(`${IPCRAZE_API_BASE}/relay`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${IPCRAZE_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      target_url: targetUrl,
+      method: "GET",
+      max_attempts: 3,
+      session_id: sessionId,
+    }),
+  });
+  if (!res.ok) throw new Error(`IPcraze HTTP ${res.status}: ${await res.text()}`);
+  return res.json(); // { status_code, proxy_id, latency_ms, attempts, headers, body_preview }
+}
+```
+
+### Drop-in Python Client Helper
+
+```python
+import os, requests
+
+IPCRAZE_API_BASE = os.environ["IPCRAZE_API_BASE"].rstrip("/")
+IPCRAZE_API_KEY = os.environ["IPCRAZE_API_KEY"]
+HEADERS = {"Authorization": f"Bearer {IPCRAZE_API_KEY}"}
+
+resp = requests.post(
+    f"{IPCRAZE_API_BASE}/relay",
+    headers=HEADERS,
+    json={"target_url": "https://api.ipify.org?format=json", "max_attempts": 3},
+    timeout=20,
+)
+resp.raise_for_status()
+print(resp.json())
+```
+
+---
+
 ## Guide for Forkers
 
 Forking **[`mikaelkraft/ipcraze`](https://github.com/mikaelkraft/ipcraze)** to run or customize your own instance? Follow these steps:

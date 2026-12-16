@@ -202,7 +202,7 @@ export default function PoolOverview({
       {/* Single-elevation 4-column summary strip */}
       <section
         aria-label="Pool Capacity Metrics"
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f1623]"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800 rounded-xl border border-slate-200/75 dark:border-slate-700/50 bg-white/70 dark:bg-[#091222]/58 backdrop-blur-md"
       >
         <div className="px-5 py-4">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -273,7 +273,7 @@ export default function PoolOverview({
       {!loading && proxies.length === 0 && (
         <section
           aria-label="Quick Start Workflow"
-          className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f1623]"
+          className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-slate-800 rounded-xl border border-slate-200/75 dark:border-slate-700/50 bg-white/70 dark:bg-[#091222]/58 backdrop-blur-md"
         >
           <div className="p-5 space-y-1.5">
             <div className="font-mono text-xs font-semibold text-[#f05e0c] dark:text-orange-400">
@@ -312,7 +312,7 @@ export default function PoolOverview({
       )}
 
       {/* Active Pool Table Container */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f1623] overflow-hidden">
+      <section className="rounded-xl border border-slate-200/75 dark:border-slate-700/50 bg-white/70 dark:bg-[#091222]/58 backdrop-blur-md overflow-hidden">
         {proxiesRedacted && (
           <div className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/70 px-4 sm:px-5 py-3.5">
             {!isAuthenticated ? (
@@ -597,7 +597,7 @@ export default function PoolOverview({
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 text-slate-500 dark:text-slate-400">
+                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400">
                   <th className="px-5 py-2.5 font-medium">Proxy Endpoint</th>
                   <th className="px-4 py-2.5 font-medium">Protocol</th>
                   <th className="px-4 py-2.5 font-medium">Anonymity</th>
@@ -785,7 +785,7 @@ export default function PoolOverview({
       </section>
 
       {/* Bounded Event Audit Stream */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f1623] overflow-hidden">
+      <section className="rounded-xl border border-slate-200/75 dark:border-slate-700/50 bg-white/70 dark:bg-[#091222]/58 backdrop-blur-md overflow-hidden">
         <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-5 py-3.5">
           <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
             Recent Lifecycle Events

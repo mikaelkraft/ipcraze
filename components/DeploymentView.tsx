@@ -153,7 +153,7 @@ curl -x "http://session-checkout1:<YOUR_KEY>@your-host:8080" https://api.ipify.o
   return (
     <div className="space-y-6">
       {/* Runtime Connection Selector */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
+      <div className="rounded-2xl border border-slate-200/75 bg-white/70 p-6 shadow-xs backdrop-blur-md dark:border-slate-700/50 dark:bg-[#091222]/58">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
@@ -255,7 +255,7 @@ curl -x "http://session-checkout1:<YOUR_KEY>@your-host:8080" https://api.ipify.o
 
       {/* Render + Neon + Keep-Awake Checklist */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
+        <div className="rounded-2xl border border-slate-200/75 bg-white/70 p-5 shadow-xs backdrop-blur-md dark:border-slate-700/50 dark:bg-[#091222]/58">
           <div className="flex items-center gap-2 font-display text-base font-semibold text-slate-900 dark:text-slate-100">
             <Database className="h-4 w-4 text-emerald-500" />
             Neon Postgres Persistence on Render
@@ -299,7 +299,7 @@ curl -x "http://session-checkout1:<YOUR_KEY>@your-host:8080" https://api.ipify.o
           </ol>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
+        <div className="rounded-2xl border border-slate-200/75 bg-white/70 p-5 shadow-xs backdrop-blur-md dark:border-slate-700/50 dark:bg-[#091222]/58">
           <div className="flex items-center gap-2 font-display text-base font-semibold text-slate-900 dark:text-slate-100">
             <Clock className="h-4 w-4 text-orange-500" />
             24/7 Render Keep-Awake (No 15m Sleep)
@@ -337,7 +337,7 @@ curl -x "http://session-checkout1:<YOUR_KEY>@your-host:8080" https://api.ipify.o
 
       {/* SDK & Gateway Quickstarts */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
+        <div className="rounded-2xl border border-slate-200/75 bg-white/70 p-5 shadow-xs backdrop-blur-md dark:border-slate-700/50 dark:bg-[#091222]/58">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               <Terminal className="h-3.5 w-3.5 text-orange-500" />
@@ -361,7 +361,7 @@ curl -x "http://session-checkout1:<YOUR_KEY>@your-host:8080" https://api.ipify.o
           </pre>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
+        <div className="rounded-2xl border border-slate-200/75 bg-white/70 p-5 shadow-xs backdrop-blur-md dark:border-slate-700/50 dark:bg-[#091222]/58">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               <Terminal className="h-3.5 w-3.5 text-sky-500" />
@@ -387,7 +387,7 @@ curl -x "http://session-checkout1:<YOUR_KEY>@your-host:8080" https://api.ipify.o
       </div>
 
       {/* Bundled Python FastAPI Source Viewer */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
+      <div className="rounded-2xl border border-slate-200/75 bg-white/70 p-5 shadow-xs backdrop-blur-md dark:border-slate-700/50 dark:bg-[#091222]/58">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Code2 className="h-4 w-4 text-orange-500" />

@@ -383,7 +383,7 @@ export default function WorkspaceAdminPanel({
       {/* Paid Team Mode Billing Controls */}
       <form
         onSubmit={handleSaveBilling}
-        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70"
+        className="rounded-2xl border border-slate-200/75 bg-white/70 p-5 shadow-xs backdrop-blur-md dark:border-slate-700/50 dark:bg-[#091222]/58"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -525,7 +525,7 @@ export default function WorkspaceAdminPanel({
       </form>
 
       {/* Neon PostgreSQL Persistence & Keep-Awake Panel */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
+      <div className="rounded-2xl border border-slate-200/75 bg-white/70 p-5 shadow-xs backdrop-blur-md dark:border-slate-700/50 dark:bg-[#091222]/58">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -689,7 +689,7 @@ export default function WorkspaceAdminPanel({
       </div>
 
       {/* Searchable CSV Users Ledger */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
+      <div className="rounded-2xl border border-slate-200/75 bg-white/70 p-5 shadow-xs backdrop-blur-md dark:border-slate-700/50 dark:bg-[#091222]/58">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Table2 className="h-4 w-4 text-orange-500" />
@@ -746,7 +746,7 @@ export default function WorkspaceAdminPanel({
       </div>
 
       {/* Admin Email Outbox (Resend API or Manual Copy) */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900/70">
+      <div className="rounded-2xl border border-slate-200/75 bg-white/70 p-5 shadow-xs backdrop-blur-md dark:border-slate-700/50 dark:bg-[#091222]/58">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Mail className="h-4 w-4 text-sky-500" />

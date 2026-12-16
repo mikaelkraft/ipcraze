@@ -407,7 +407,7 @@ function PipelineConfigForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6 max-w-4xl">
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f1623] p-6 space-y-5">
+      <section className="rounded-xl border border-slate-200/75 dark:border-slate-700/50 bg-white/70 dark:bg-[#091222]/58 backdrop-blur-md p-6 space-y-5">
         <div>
           <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
             Validation & Watermark Policy
@@ -687,7 +687,7 @@ function PipelineConfigForm({
       </section>
 
       {/* Telegram & Discord Alert Notifications */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f1623] p-6 space-y-4">
+      <section className="rounded-xl border border-slate-200/75 dark:border-slate-700/50 bg-white/70 dark:bg-[#091222]/58 backdrop-blur-md p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-2.5">
             <Bell className="mt-0.5 h-4 w-4 text-[#f05e0c] dark:text-orange-400 shrink-0" aria-hidden="true" />
@@ -851,7 +851,7 @@ function PipelineConfigForm({
         </div>
       </section>
 
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f1623] p-4 sm:p-6 space-y-4">
+      <section className="rounded-xl border border-slate-200/75 dark:border-slate-700/50 bg-white/70 dark:bg-[#091222]/58 backdrop-blur-md p-4 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -906,7 +906,7 @@ function PipelineConfigForm({
         )}
 
         {!exposeSources && (
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
             <span>
               Built-in public scraping directories active (URLs hidden from UI &amp; snapshots)
             </span>

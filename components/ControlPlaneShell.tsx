@@ -420,7 +420,7 @@ export default function ControlPlaneShell() {
       <ShimmeringGlobe darkMode={darkMode} />
 
       {/* Top Header with Hamburger Menu & Font Resizing */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/80 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#050b14]/80">
+      <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/65 backdrop-blur-lg dark:border-slate-800/70 dark:bg-[#050b14]/65">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -697,7 +697,7 @@ export default function ControlPlaneShell() {
       </main>
 
       {/* Minimal Footer */}
-      <footer className="relative z-10 border-t border-slate-200/80 bg-white/75 py-4 text-xs text-slate-500 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#050b14]/75 dark:text-slate-400">
+      <footer className="relative z-10 border-t border-slate-200/70 bg-white/60 py-4 text-xs text-slate-600 backdrop-blur-md dark:border-slate-800/70 dark:bg-[#050b14]/60 dark:text-slate-400">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-2">
             <span>&copy; {new Date().getFullYear()}</span>

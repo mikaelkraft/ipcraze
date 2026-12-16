@@ -76,8 +76,8 @@ const PROVIDER_META: Array<{
   {
     id: 'flutterwave',
     label: 'Flutterwave',
-    apiBadge: 'v4 OAuth 2.0 + HMAC',
-    envHint: 'FLUTTERWAVE_CLIENT_ID / SECRET',
+    apiBadge: 'v4 OAuth 2.0 + AES-GCM',
+    envHint: 'FLUTTERWAVE_CLIENT_ID / SECRET / ENCRYPTION_KEY',
   },
 ];
 

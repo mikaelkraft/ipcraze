@@ -68,6 +68,7 @@ class Settings(BaseSettings):
     paypal_mode: Literal["sandbox", "live"] = Field(default="sandbox")
     flutterwave_client_id: str = Field(default="")
     flutterwave_client_secret: str = Field(default="")
+    flutterwave_encryption_key: str = Field(default="")
     flutterwave_secret_hash: str = Field(default="")
     flutterwave_mode: Literal["sandbox", "live"] = Field(default="sandbox")
     flutterwave_base_url: str = Field(default="")

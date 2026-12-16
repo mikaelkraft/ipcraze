@@ -113,7 +113,7 @@ services:
         sync: false
       - key: EMAIL_WEBHOOK_SECRET
         sync: false
-      # Optional payment gateway credentials (configure only the provider(s) you enable)
+      # Optional payment gateway credentials (only configured gateways appear to users)
       - key: STRIPE_SECRET_KEY
         sync: false
       - key: STRIPE_WEBHOOK_SECRET
@@ -122,18 +122,16 @@ services:
         sync: false
       - key: PAYPAL_CLIENT_SECRET
         sync: false
-      - key: PAYPAL_WEBHOOK_ID
-        sync: false
       - key: PAYPAL_MODE
-        value: sandbox
+        value: live
       - key: FLUTTERWAVE_CLIENT_ID
         sync: false
       - key: FLUTTERWAVE_CLIENT_SECRET
         sync: false
-      - key: FLUTTERWAVE_SECRET_HASH
+      - key: FLUTTERWAVE_ENCRYPTION_KEY
         sync: false
       - key: FLUTTERWAVE_MODE
-        value: sandbox
+        value: live
       - key: FLUTTERWAVE_BASE_URL
         sync: false
       # Optional Telegram & Discord low-pool alert credentials

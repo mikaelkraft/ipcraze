@@ -700,6 +700,7 @@ export default function ControlPlaneShell() {
       <footer className="relative z-10 border-t border-slate-200/80 bg-white/75 py-4 text-xs text-slate-500 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#050b14]/75 dark:text-slate-400">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-2">
+            <span>&copy; {new Date().getFullYear()}</span>
             <span className="font-brand font-bold text-slate-800 dark:text-slate-200">
               IPcraze
             </span>

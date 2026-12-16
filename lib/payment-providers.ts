@@ -674,13 +674,36 @@ async function verifyFlutterwaveV4Checkout(
 }
 
 /**
+ * Flutterwave v4 AES-256-GCM field encryption helper using FLUTTERWAVE_ENCRYPTION_KEY.
+ */
+export function encryptFlutterwaveV4Field(plaintext: string, nonce12: string): string {
+  const rawKey = process.env.FLUTTERWAVE_ENCRYPTION_KEY?.trim();
+  if (!rawKey) {
+    throw new Error('FLUTTERWAVE_ENCRYPTION_KEY is not configured.');
+  }
+  const keyBuf = Buffer.from(rawKey, 'base64');
+  const key32 =
+    keyBuf.length === 32
+      ? keyBuf
+      : crypto.createHash('sha256').update(rawKey, 'utf8').digest();
+  const iv = Buffer.from(nonce12, 'utf8').subarray(0, 12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key32, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return Buffer.concat([encrypted, tag]).toString('base64');
+}
+
+/**
  * Flutterwave v4 webhook verification using HMAC-SHA256 Base64 against `flutterwave-signature`.
+ * Supports FLUTTERWAVE_SECRET_HASH or FLUTTERWAVE_ENCRYPTION_KEY.
  */
 export function verifyFlutterwaveV4WebhookSignature(
   rawBody: string,
   signatureHeader: string | null
 ): boolean {
-  const secretHash = process.env.FLUTTERWAVE_SECRET_HASH?.trim();
+  const secretHash =
+    process.env.FLUTTERWAVE_SECRET_HASH?.trim() ||
+    process.env.FLUTTERWAVE_ENCRYPTION_KEY?.trim();
   if (!secretHash || !signatureHeader) return false;
 
   const computedBase64 = crypto

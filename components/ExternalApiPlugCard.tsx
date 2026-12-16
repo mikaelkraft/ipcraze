@@ -42,13 +42,8 @@ export default function ExternalApiPlugCard({
   }, [normalizedBase]);
 
   const effectiveKey = activeKey.trim();
-  const displayKeyInSnippet = effectiveKey
-    ? revealKey
-      ? effectiveKey
-      : `${effectiveKey.slice(0, Math.min(10, effectiveKey.length))}••••••••`
-    : '<YOUR_IPCRAZE_API_KEY>';
 
-  const copySnippet = async (id: string, text: string) => {
+  const copyText = async (id: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(id);
@@ -58,17 +53,16 @@ export default function ExternalApiPlugCard({
     }
   };
 
-  const buildSnippet = (forCopy: boolean): string => {
-    const keyVal = forCopy
-      ? effectiveKey || '<YOUR_IPCRAZE_API_KEY>'
-      : displayKeyInSnippet;
-
+  // Industry-grade practice: code snippets always reference environment variables
+  // so API credentials are never accidentally committed into client repositories.
+  const snippet = useMemo(() => {
     if (lang === 'typescript') {
-      return `// Drop into Norra AI, Scores, or any Next.js / Node.js server route
+      return `// Server-side integration (Next.js / Node.js)
+// Store IPCRAZE_API_BASE and IPCRAZE_API_KEY in your server environment variables.
 const IPCRAZE_API_BASE = process.env.IPCRAZE_API_BASE || "${fullApiBase}";
-const IPCRAZE_API_KEY  = process.env.IPCRAZE_API_KEY  || "${keyVal}";
+const IPCRAZE_API_KEY  = process.env.IPCRAZE_API_KEY!;
 
-// 1) Rotating failover fetch (recommended — handles retries & dead-proxy eviction automatically)
+// 1) Rotating failover relay (automatic retry + dead-proxy eviction)
 export async function relayViaIPcraze(targetUrl: string, sessionId?: string) {
   const res = await fetch(\`\${IPCRAZE_API_BASE}/relay\`, {
     method: "POST",
@@ -87,7 +81,7 @@ export async function relayViaIPcraze(targetUrl: string, sessionId?: string) {
   return res.json(); // { status_code, proxy_id, latency_ms, body_preview }
 }
 
-// 2) Or lease a raw proxy URL (http / https / socks4 / socks5)
+// 2) Lease a single validated proxy URL (http / https / socks4 / socks5)
 export async function leaseProxy(country?: string) {
   const res = await fetch(\`\${IPCRAZE_API_BASE}/proxies/lease\`, {
     method: "POST",
@@ -97,6 +91,7 @@ export async function leaseProxy(country?: string) {
     },
     body: JSON.stringify({ country }),
   });
+  if (!res.ok) throw new Error(\`IPcraze HTTP \${res.status}\`);
   return res.json(); // { proxy_url, host, port, protocol, exit_ip, latency_ms }
 }`;
     }
@@ -105,7 +100,7 @@ export async function leaseProxy(country?: string) {
       return `import os, requests
 
 IPCRAZE_API_BASE = os.getenv("IPCRAZE_API_BASE", "${fullApiBase}")
-IPCRAZE_API_KEY  = os.getenv("IPCRAZE_API_KEY",  "${keyVal}")
+IPCRAZE_API_KEY  = os.environ["IPCRAZE_API_KEY"]
 HEADERS = {"Authorization": f"Bearer {IPCRAZE_API_KEY}"}
 
 # 1) Single-call rotating relay with automatic failover
@@ -118,25 +113,34 @@ relay = requests.post(
 print("Relay:", relay)
 
 # 2) Lease a live proxy for direct use
-lease = requests.post(f"{IPCRAZE_API_BASE}/proxies/lease", headers=HEADERS, json={}, timeout=10).json()
+lease = requests.post(
+    f"{IPCRAZE_API_BASE}/proxies/lease",
+    headers=HEADERS,
+    json={},
+    timeout=10,
+).json()
 print("Leased:", lease.get("proxy_url"))`;
     }
 
-    return `# Verify auth & pool status
-curl -H "Authorization: Bearer ${keyVal}" "${fullApiBase}/pool"
+    return `# Export your issued key in your shell (never commit keys to source control)
+export IPCRAZE_API_BASE="${fullApiBase}"
+export IPCRAZE_API_KEY="ipc_your_issued_api_key"
+
+# Verify authentication & pool status
+curl -H "Authorization: Bearer $IPCRAZE_API_KEY" "$IPCRAZE_API_BASE/pool"
 
 # Single-call rotating relay (auto-failover)
-curl -X POST "${fullApiBase}/relay" \\
-  -H "Authorization: Bearer ${keyVal}" \\
+curl -X POST "$IPCRAZE_API_BASE/relay" \\
+  -H "Authorization: Bearer $IPCRAZE_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"target_url":"https://api.ipify.org?format=json","max_attempts":3}'
 
 # Lease a single proxy URL
-curl -X POST "${fullApiBase}/proxies/lease" \\
-  -H "Authorization: Bearer ${keyVal}" \\
+curl -X POST "$IPCRAZE_API_BASE/proxies/lease" \\
+  -H "Authorization: Bearer $IPCRAZE_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{}'`;
-  };
+  }, [fullApiBase, lang]);
 
   const handleTestAuth = async () => {
     setTesting(true);
@@ -159,8 +163,8 @@ curl -X POST "${fullApiBase}/proxies/lease" \\
       setTestResult({
         ok: authOk,
         text: authOk
-          ? `Connected & authenticated as ${role.toUpperCase()} · ${data.metrics?.healthy_count ?? 0} healthy proxies ready`
-          : `Endpoint reachable (HTTP 200), but no valid Bearer key active yet (${data.metrics?.healthy_count ?? 0} healthy proxies).`,
+          ? `Authenticated as ${role.toUpperCase()} · ${data.metrics?.healthy_count ?? 0} healthy proxies available`
+          : `API reachable (HTTP 200), unauthenticated · ${data.metrics?.healthy_count ?? 0} healthy proxies in pool. Mint or activate a Bearer key to call /relay and /proxies/lease.`,
       });
     } catch (err) {
       setTestResult({
@@ -181,15 +185,11 @@ curl -X POST "${fullApiBase}/proxies/lease" \\
           </div>
           <div>
             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-              Plug-In API Endpoint (Norra AI, Scores &amp; External Apps)
+              API Integration &amp; External App Endpoint
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Connect any external app by calling this base URL with{' '}
-              <span className="font-mono text-slate-700 dark:text-slate-200">
-                Authorization: Bearer &lt;YOUR_KEY&gt;
-              </span>
-              . Issue a dedicated app key below (e.g. <span className="font-mono">norra-ai</span>,{' '}
-              <span className="font-mono">scores-app</span>) or use your Admin key.
+              Connect any backend service, automation, or scraper by calling this base URL with your
+              scoped <span className="font-mono text-slate-700 dark:text-slate-200">Authorization: Bearer</span> key.
             </p>
           </div>
         </div>
@@ -209,14 +209,14 @@ curl -X POST "${fullApiBase}/proxies/lease" \\
         </button>
       </div>
 
-      {/* Live Endpoint URL + Active Key Row */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+      {/* Live Endpoint URL + Optional Active Session Key Row */}
+      <div className={`grid grid-cols-1 gap-3 ${effectiveKey ? 'lg:grid-cols-2' : ''}`}>
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 p-3">
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
             <span>Base API URL</span>
             <button
               type="button"
-              onClick={() => void copySnippet('url', fullApiBase)}
+              onClick={() => void copyText('url', fullApiBase)}
               className="inline-flex items-center gap-1 text-[#f05e0c] hover:underline"
             >
               {copiedId === 'url' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
@@ -234,10 +234,10 @@ curl -X POST "${fullApiBase}/proxies/lease" \\
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 p-3">
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            <span>Active Session Key ({isAdmin ? 'Admin' : effectiveKey ? 'Tenant' : 'None'})</span>
-            {effectiveKey && (
+        {effectiveKey && (
+          <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20 p-3">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+              <span>Your Active Session Key ({isAdmin ? 'Admin' : 'Tenant'})</span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -249,27 +249,24 @@ curl -X POST "${fullApiBase}/proxies/lease" \\
                 </button>
                 <button
                   type="button"
-                  onClick={() => void copySnippet('key', effectiveKey)}
+                  onClick={() => void copyText('key', effectiveKey)}
                   className="inline-flex items-center gap-1 text-[#f05e0c] hover:underline"
                 >
                   {copiedId === 'key' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                   {copiedId === 'key' ? 'Copied' : 'Copy Key'}
                 </button>
               </div>
-            )}
-          </div>
-          <div className="mt-1 truncate font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
-            {effectiveKey
-              ? revealKey
+            </div>
+            <div className="mt-1 truncate font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
+              {revealKey
                 ? effectiveKey
-                : `${effectiveKey.slice(0, Math.min(12, effectiveKey.length))}${'•'.repeat(14)}`
-              : 'No key active — unlock Admin or generate a key above'}
+                : `${effectiveKey.slice(0, Math.min(10, effectiveKey.length))}${'•'.repeat(16)}`}
+            </div>
+            <div className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              Store in your server&apos;s <span className="font-mono">IPCRAZE_API_KEY</span> env var — never expose keys in client-side code.
+            </div>
           </div>
-          <div className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-            Set <span className="font-mono">IPCRAZE_API_BASE</span> and{' '}
-            <span className="font-mono">IPCRAZE_API_KEY</span> in Norra AI / Scores env vars.
-          </div>
-        </div>
+        )}
       </div>
 
       {testResult && (
@@ -285,7 +282,7 @@ curl -X POST "${fullApiBase}/proxies/lease" \\
         </div>
       )}
 
-      {/* Copy-Paste Integration Snippets */}
+      {/* Copy-Paste Integration Snippets (strictly env-var based) */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-900 p-1">
@@ -313,7 +310,7 @@ curl -X POST "${fullApiBase}/proxies/lease" \\
 
           <button
             type="button"
-            onClick={() => void copySnippet('code', buildSnippet(true))}
+            onClick={() => void copyText('code', snippet)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
           >
             {copiedId === 'code' ? (
@@ -326,7 +323,7 @@ curl -X POST "${fullApiBase}/proxies/lease" \\
         </div>
 
         <pre className="max-h-72 overflow-auto rounded-xl bg-slate-950 p-3.5 font-mono text-xs leading-relaxed text-slate-100">
-          {buildSnippet(false)}
+          {snippet}
         </pre>
       </div>
     </section>

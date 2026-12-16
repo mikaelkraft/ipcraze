@@ -142,6 +142,7 @@ export default function TenantsView({
     paypal: false,
     flutterwave: false,
   };
+  const configuredCheckoutProviders = enabledProviders.filter((p) => Boolean(providerStatus[p]));
 
   const normalizedBase = apiBaseUrl.replace(/\/+$/, '');
 
@@ -732,13 +733,12 @@ export default function TenantsView({
               ) : (
                 <div className="space-y-3 pt-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    {enabledProviders.length === 0 ? (
+                    {configuredCheckoutProviders.length === 0 ? (
                       <div className="text-xs text-amber-700 dark:text-amber-400">
-                        No payment gateways are currently enabled by the host admin.
+                        Checkout is temporarily unavailable while the host configures payment gateways.
                       </div>
                     ) : (
-                      enabledProviders.map((provider) => {
-                        const ready = providerStatus[provider];
+                      configuredCheckoutProviders.map((provider) => {
                         const busy = checkoutBusyProvider === provider;
                         return (
                           <button
@@ -760,11 +760,6 @@ export default function TenantsView({
                                 ? `Redirecting to ${provider}...`
                                 : `${PROVIDER_LABELS[provider]} (${currency} ${(planInterval === 'yearly' ? priceYearly : priceMonthly).toFixed(2)})`}
                             </span>
-                            {!ready && (
-                              <span className="font-mono text-[10px] opacity-80">
-                                · env needed
-                              </span>
-                            )}
                           </button>
                         );
                       })
@@ -1085,7 +1080,7 @@ export default function TenantsView({
         )}
       </section>
 
-      {/* 2B. External App Plug-In API Endpoint (Norra AI, Scores, etc.) */}
+      {/* 2B. External App API Integration Card */}
       <ExternalApiPlugCard
         apiBaseUrl={normalizedBase}
         activeKey={issuedSecret?.api_key || selfResult?.api_key || apiKey}
@@ -1254,42 +1249,25 @@ export default function TenantsView({
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
-            {adminUnlocked && (
-              <div className="flex items-center gap-1.5 text-[11px]">
-                <span className="text-slate-400">Quick fill:</span>
-                {(['norra-ai', 'scores-app'] as const).map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setNewName(preset)}
-                    className="rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2 py-1 font-mono text-[11px] text-slate-700 dark:text-slate-300 hover:border-[#f05e0c] hover:text-[#f05e0c]"
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
-            )}
-            <form onSubmit={handleIssueKey} className="flex w-full sm:w-auto items-center gap-2">
-              <input
-                type="text"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                disabled={!adminUnlocked}
-                placeholder="App or user name (e.g. norra-ai)..."
-                aria-label="New tenant or app name"
-                className="h-9 min-w-0 flex-1 sm:flex-initial sm:w-52 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-[#f05e0c] focus:bg-white dark:focus:bg-slate-900 focus:outline-none disabled:opacity-50"
-              />
-              <button
-                type="submit"
-                disabled={!adminUnlocked || issuing || !newName.trim()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#f05e0c] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#d94e04] disabled:opacity-50 whitespace-nowrap shrink-0"
-              >
-                <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                {issuing ? 'Issuing...' : 'Issue Key'}
-              </button>
-            </form>
-          </div>
+          <form onSubmit={handleIssueKey} className="flex w-full sm:w-auto items-center gap-2">
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              disabled={!adminUnlocked}
+              placeholder="Client or service label (e.g. prod-worker)..."
+              aria-label="New client or service label"
+              className="h-9 min-w-0 flex-1 sm:flex-initial sm:w-56 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-[#f05e0c] focus:bg-white dark:focus:bg-slate-900 focus:outline-none disabled:opacity-50"
+            />
+            <button
+              type="submit"
+              disabled={!adminUnlocked || issuing || !newName.trim()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#f05e0c] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#d94e04] disabled:opacity-50 whitespace-nowrap shrink-0"
+            >
+              <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              {issuing ? 'Issuing...' : 'Issue Key'}
+            </button>
+          </form>
         </div>
 
         {issuedSecret && (

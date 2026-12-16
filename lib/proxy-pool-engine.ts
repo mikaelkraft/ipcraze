@@ -3233,6 +3233,9 @@ class ProxyPoolEngine {
           : Math.round((rawSorted[mid - 1].latency_ms + rawSorted[mid].latency_ms) / 2);
     }
 
+    const PREVIEW_LIMIT = 2;
+    let previewRevealed = 0;
+
     const visibleProxies: ProxyRecord[] = rawSorted.map((p) => {
       const safeSource =
         !revealBuiltins && defaultSet.has(p.source)
@@ -3241,6 +3244,16 @@ class ProxyPoolEngine {
             ? 'custom-directory'
             : p.source;
       if (!canViewRawProxies) {
+        // Reveal up to 2 fastest public (non-auth) live proxies as a visitor teaser
+        if (!p.has_auth && previewRevealed < PREVIEW_LIMIT) {
+          previewRevealed += 1;
+          return {
+            ...p,
+            id: `preview:${sha256Hex(p.id).slice(0, 12)}`,
+            source: safeSource,
+            is_preview: true,
+          };
+        }
         return {
           ...p,
           id: `redacted:${sha256Hex(p.id).slice(0, 12)}`,
@@ -3248,6 +3261,7 @@ class ProxyPoolEngine {
           port: 0,
           exit_ip: null,
           source: safeSource,
+          is_preview: false,
         };
       }
       return safeSource !== p.source ? { ...p, source: safeSource } : p;
@@ -3268,6 +3282,11 @@ class ProxyPoolEngine {
         authenticated: role !== 'anonymous',
         role,
         proxies_redacted: !canViewRawProxies,
+        preview_only: !canViewRawProxies && previewRevealed > 0,
+        preview_limit: PREVIEW_LIMIT,
+        hidden_proxies_count: !canViewRawProxies
+          ? Math.max(0, rawSorted.length - previewRevealed)
+          : 0,
       },
       metrics: {
         healthy_count: rawSorted.length,

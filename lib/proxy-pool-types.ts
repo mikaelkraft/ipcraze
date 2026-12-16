@@ -44,6 +44,7 @@ export interface ProxyRecord {
   anonymity: AnonymityLevel;
   country: string | null;
   has_auth: boolean;
+  is_preview?: boolean;
 }
 
 export interface AuditEvent {
@@ -146,6 +147,9 @@ export interface PoolViewerContext {
   authenticated: boolean;
   role: 'anonymous' | 'tenant' | 'admin';
   proxies_redacted: boolean;
+  preview_only?: boolean;
+  preview_limit?: number;
+  hidden_proxies_count?: number;
 }
 
 export interface PoolSnapshot {

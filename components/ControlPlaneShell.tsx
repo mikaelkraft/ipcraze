@@ -5,6 +5,7 @@ import {
   Activity,
   Github,
   KeyRound,
+  Menu,
   Moon,
   Play,
   RefreshCw,
@@ -12,7 +13,9 @@ import {
   SlidersHorizontal,
   Sun,
   Terminal,
+  Type,
   Users,
+  X,
 } from 'lucide-react';
 import type {
   AlertTestResponse,
@@ -27,8 +30,10 @@ import TenantsView from './TenantsView';
 import PipelineConfigView from './PipelineConfigView';
 import DeploymentView from './DeploymentView';
 import LegalModal, { type LegalTab } from './LegalModal';
+import ShimmeringGlobe from './ShimmeringGlobe';
 
 type TabId = 'overview' | 'tester' | 'tenants' | 'config' | 'deployment';
+type FontScale = 'sm' | 'md' | 'lg';
 
 interface PaymentReturnInfo {
   status: string;
@@ -49,6 +54,25 @@ const DEFAULT_API_BASE = normalizeDefaultApiBase(process.env.NEXT_PUBLIC_API_BAS
 const STORAGE_API_KEY = 'ipcraze_api_key';
 const STORAGE_API_BASE = 'ipcraze_api_base';
 const STORAGE_THEME = 'ipcraze_theme';
+const STORAGE_FONT_SCALE = 'ipcraze_font_scale';
+
+const FONT_SCALE_PX: Record<FontScale, string> = {
+  sm: '14px',
+  md: '16px',
+  lg: '18px',
+};
+
+const FONT_SCALE_LABEL: Record<FontScale, string> = {
+  sm: 'A-',
+  md: 'A',
+  lg: 'A+',
+};
+
+const NEXT_FONT_SCALE: Record<FontScale, FontScale> = {
+  sm: 'md',
+  md: 'lg',
+  lg: 'sm',
+};
 
 export default function ControlPlaneShell() {
   const [activeTab, setActiveTab] = useState<TabId>('overview');
@@ -62,6 +86,8 @@ export default function ControlPlaneShell() {
   const [error, setError] = useState<string | null>(null);
 
   const [darkMode, setDarkMode] = useState(true);
+  const [fontScale, setFontScale] = useState<FontScale>('md');
+  const [menuOpen, setMenuOpen] = useState(false);
   const [legalOpen, setLegalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<LegalTab>('terms');
 
@@ -87,6 +113,12 @@ export default function ControlPlaneShell() {
             : window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true;
         setDarkMode(prefersDark);
         document.documentElement.classList.toggle('dark', prefersDark);
+
+        const savedFont = window.localStorage.getItem(STORAGE_FONT_SCALE) as FontScale | null;
+        if (savedFont === 'sm' || savedFont === 'md' || savedFont === 'lg') {
+          setFontScale(savedFont);
+          document.documentElement.style.fontSize = FONT_SCALE_PX[savedFont];
+        }
 
         const params = new URLSearchParams(window.location.search);
         const reinstate = params.get('reinstate')?.trim();
@@ -114,6 +146,20 @@ export default function ControlPlaneShell() {
     };
   }, []);
 
+  const applyFontScale = (next: FontScale) => {
+    setFontScale(next);
+    try {
+      document.documentElement.style.fontSize = FONT_SCALE_PX[next];
+      window.localStorage.setItem(STORAGE_FONT_SCALE, next);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const cycleFontScale = () => {
+    applyFontScale(NEXT_FONT_SCALE[fontScale]);
+  };
+
   const toggleTheme = () => {
     setDarkMode((prev) => {
       const next = !prev;
@@ -125,6 +171,11 @@ export default function ControlPlaneShell() {
       }
       return next;
     });
+  };
+
+  const selectTab = (tab: TabId) => {
+    setActiveTab(tab);
+    setMenuOpen(false);
   };
 
   const handleApiKeyChange = useCallback((nextKey: string) => {
@@ -349,7 +400,11 @@ export default function ControlPlaneShell() {
   const metrics = snapshot?.metrics ?? null;
   const viewerRole = snapshot?.viewer?.role ?? 'anonymous';
 
-  const navItems: Array<{ id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  const navItems: Array<{
+    id: TabId;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
     { id: 'overview', label: 'Pool Overview', icon: Activity },
     { id: 'tester', label: 'API Relay Tester', icon: Terminal },
     { id: 'tenants', label: 'Tenants & Keys', icon: Users },
@@ -357,24 +412,47 @@ export default function ControlPlaneShell() {
     { id: 'deployment', label: 'Deployment', icon: Server },
   ];
 
+  const activeNavItem = navItems.find((n) => n.id === activeTab) ?? navItems[0];
+
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-[#090d16] dark:text-slate-100">
-      {/* Top Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#090d16]/85">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={darkMode ? '/ipcraze-logo-dark.svg' : '/ipcraze-logo.svg'}
-              alt="IPcraze"
-              className="h-8 w-auto"
-            />
+    <div className="relative flex min-h-screen flex-col overflow-x-clip bg-slate-50 text-slate-900 dark:bg-[#050b14] dark:text-slate-100">
+      {/* Realistic Animated Shimmering Dotted Half-Globe Background */}
+      <ShimmeringGlobe darkMode={darkMode} />
+
+      {/* Top Header with Hamburger Menu & Font Resizing */}
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/80 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#050b14]/80">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={menuOpen}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-200 dark:hover:bg-slate-800 lg:hidden"
+            >
+              {menuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => selectTab('overview')}
+              className="flex items-center gap-2.5 shrink-0"
+              aria-label="IPcraze Home"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={darkMode ? '/ipcraze-logo-dark.svg' : '/ipcraze-logo.svg'}
+                alt="IPcraze"
+                className="h-7 sm:h-8 w-auto"
+              />
+            </button>
+
             <div className="hidden items-center gap-2 sm:flex">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-900">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-900">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 {metrics?.healthy_count ?? 0} healthy
               </span>
-              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-medium text-slate-600 dark:bg-slate-800/90 dark:text-slate-300">
                 {viewerRole === 'admin'
                   ? 'Admin'
                   : viewerRole === 'tenant'
@@ -384,60 +462,22 @@ export default function ControlPlaneShell() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void handleReplenish()}
-              disabled={replenishing || metrics?.replenish_in_flight}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-orange-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-orange-600 disabled:opacity-60"
-            >
-              {replenishing || metrics?.replenish_in_flight ? (
-                <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Play className="h-3.5 w-3.5" />
-              )}
-              {replenishing || metrics?.replenish_in_flight ? 'Validating...' : 'Run'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('tenants')}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
-                apiKey
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300'
-                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-              }`}
-              title="Manage API keys & tenant access"
-            >
-              <KeyRound className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{apiKey ? 'Key Active' : 'Unlock'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label="Toggle color theme"
-              className="rounded-xl border border-slate-200 bg-white p-1.5 text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <nav className="-mb-px flex gap-1 overflow-x-auto" aria-label="Control Plane sections">
+          {/* Desktop Navigation (clean inline bar, no horizontal scroll) */}
+          <nav
+            className="hidden lg:flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100/70 p-1 dark:border-slate-800 dark:bg-slate-900/70"
+            aria-label="Control Plane sections"
+          >
             {navItems.map(({ id, label, icon: Icon }) => {
               const active = activeTab === id;
               return (
                 <button
                   key={id}
                   type="button"
-                  onClick={() => setActiveTab(id)}
-                  className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-2.5 text-xs font-semibold transition-colors ${
+                  onClick={() => selectTab(id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     active
-                      ? 'border-orange-500 text-orange-600 dark:text-orange-400'
-                      : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:text-slate-200'
+                      ? 'bg-white text-[#f05e0c] shadow-xs dark:bg-slate-800 dark:text-orange-400'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
@@ -446,11 +486,149 @@ export default function ControlPlaneShell() {
               );
             })}
           </nav>
+
+          {/* Right Action Controls */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleReplenish()}
+              disabled={replenishing || metrics?.replenish_in_flight}
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#f05e0c] px-3 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#d94e04] disabled:opacity-60"
+            >
+              {replenishing || metrics?.replenish_in_flight ? (
+                <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Play className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden xs:inline">
+                {replenishing || metrics?.replenish_in_flight ? 'Validating' : 'Run'}
+              </span>
+            </button>
+
+            {/* Font Size Resizer Button */}
+            <button
+              type="button"
+              onClick={cycleFontScale}
+              title={`Font size: ${fontScale.toUpperCase()} (click to resize)`}
+              aria-label={`Resize font (current ${fontScale})`}
+              className="inline-flex h-8 items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <Type className="h-3.5 w-3.5 text-[#f05e0c]" />
+              <span className="font-mono text-[11px]">{FONT_SCALE_LABEL[fontScale]}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => selectTab('tenants')}
+              className={`hidden sm:inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium transition-colors ${
+                apiKey
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+              title="Manage API keys & tenant access"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              <span>{apiKey ? 'Key Active' : 'Unlock'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="Toggle color theme"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            {/* Desktop Hamburger Quick Drawer Toggle */}
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-label="Toggle quick menu"
+              className="hidden lg:inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {menuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
+          </div>
         </div>
+
+        {/* Mobile current section breadcrumb bar (no horizontal scroll!) */}
+        <div className="flex items-center justify-between border-t border-slate-200/70 px-4 py-1.5 text-xs dark:border-slate-800/70 lg:hidden">
+          <button
+            type="button"
+            onClick={() => setMenuOpen((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200"
+          >
+            <activeNavItem.icon className="h-3.5 w-3.5 text-[#f05e0c]" />
+            <span>{activeNavItem.label}</span>
+          </button>
+          <span className="font-mono text-[11px] text-emerald-700 dark:text-emerald-400">
+            {metrics?.healthy_count ?? 0} live proxies
+          </span>
+        </div>
+
+        {/* Hamburger Menu Drawer */}
+        {menuOpen && (
+          <div className="border-t border-slate-200 bg-white/95 px-4 py-4 shadow-xl backdrop-blur-lg dark:border-slate-800 dark:bg-[#091222]/95">
+            <div className="mx-auto max-w-7xl space-y-4">
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-5">
+                {navItems.map(({ id, label, icon: Icon }) => {
+                  const active = activeTab === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => selectTab(id)}
+                      className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-xs font-semibold transition-colors ${
+                        active
+                          ? 'bg-[#f05e0c] text-white shadow-xs'
+                          : 'border border-slate-200/80 bg-slate-50/80 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 pt-3 dark:border-slate-800">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-slate-500 dark:text-slate-400">Text Size:</span>
+                  {(['sm', 'md', 'lg'] as const).map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => applyFontScale(sz)}
+                      className={`rounded-lg px-2.5 py-1 font-mono text-xs font-semibold transition-colors ${
+                        fontScale === sz
+                          ? 'bg-[#f05e0c] text-white'
+                          : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                      }`}
+                    >
+                      {sz === 'sm' ? 'Small (A-)' : sz === 'md' ? 'Default (A)' : 'Large (A+)'}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => selectTab('tenants')}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  >
+                    <KeyRound className="h-3.5 w-3.5 text-[#f05e0c]" />
+                    {apiKey ? 'View Active Key & API Link' : 'Unlock Admin / Get Key'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+      <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
         {activeTab === 'overview' && (
           <PoolOverview
             snapshot={snapshot}
@@ -459,8 +637,8 @@ export default function ControlPlaneShell() {
             error={error}
             apiKey={apiKey}
             onApiKeyChange={handleApiKeyChange}
-            onNavigateToTenants={() => setActiveTab('tenants')}
-            onNavigateToTester={() => setActiveTab('tester')}
+            onNavigateToTenants={() => selectTab('tenants')}
+            onNavigateToTester={() => selectTab('tester')}
             onReplenish={handleReplenish}
             onProbeProxy={handleProbeProxy}
             onEvictProxy={handleEvictProxy}
@@ -475,7 +653,7 @@ export default function ControlPlaneShell() {
             apiBaseUrl={apiBaseUrl}
             apiKey={apiKey}
             snapshot={snapshot}
-            onNavigateToTenants={() => setActiveTab('tenants')}
+            onNavigateToTenants={() => selectTab('tenants')}
             onAfterMutation={() => loadSnapshot(true)}
           />
         )}
@@ -518,15 +696,15 @@ export default function ControlPlaneShell() {
         )}
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-slate-200/80 bg-white/60 py-5 text-xs text-slate-500 dark:border-slate-800/80 dark:bg-slate-950/40 dark:text-slate-400">
+      {/* Minimal Footer */}
+      <footer className="relative z-10 border-t border-slate-200/80 bg-white/75 py-4 text-xs text-slate-500 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#050b14]/75 dark:text-slate-400">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-2">
             <span className="font-brand font-bold text-slate-800 dark:text-slate-200">
               IPcraze
             </span>
             <span>·</span>
-            <span>Self-Hosted Rotating Proxy Pool & Control Plane</span>
+            <span>Rotating Proxy Pool &amp; Control Plane</span>
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <button

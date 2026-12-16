@@ -7,6 +7,8 @@ import {
   Clock,
   Copy,
   CreditCard,
+  Eye,
+  EyeOff,
   Github,
   KeyRound,
   LifeBuoy,
@@ -32,6 +34,7 @@ import type {
 } from '@/lib/proxy-pool-types';
 import ReinstatementModal from './ReinstatementModal';
 import WorkspaceAdminPanel from './WorkspaceAdminPanel';
+import ExternalApiPlugCard from './ExternalApiPlugCard';
 
 interface PaymentReturnInfo {
   status: string;
@@ -115,6 +118,8 @@ export default function TenantsView({
   const [copiedMaster, setCopiedMaster] = useState(false);
   const [busyTenantId, setBusyTenantId] = useState<string | null>(null);
   const [switchingMode, setSwitchingMode] = useState(false);
+  const [showAdminKey, setShowAdminKey] = useState(false);
+  const [copiedAdminKey, setCopiedAdminKey] = useState(false);
 
   // Inactivity policy form state
   const [ttlDaysDraft, setTtlDaysDraft] = useState<number | null>(null);
@@ -994,7 +999,7 @@ export default function TenantsView({
           </span>
         </div>
 
-        {!adminUnlocked && (
+        {!adminUnlocked ? (
           <form onSubmit={handleUnlockSubmit} className="flex flex-wrap items-center gap-2 pt-1">
             <input
               type="password"
@@ -1025,8 +1030,67 @@ export default function TenantsView({
               </button>
             )}
           </form>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/25 px-3.5 py-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+                Your Active Admin Credential
+              </div>
+              <div className="mt-0.5 truncate font-mono text-xs text-slate-900 dark:text-slate-100">
+                {showAdminKey
+                  ? apiKey
+                  : `${apiKey.slice(0, Math.min(10, apiKey.length))}${'•'.repeat(Math.max(8, apiKey.length - 10))}`}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowAdminKey((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                {showAdminKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                {showAdminKey ? 'Hide' : 'Show'}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(apiKey);
+                    setCopiedAdminKey(true);
+                    setTimeout(() => setCopiedAdminKey(false), 1800);
+                  } catch {
+                    // Ignore
+                  }
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-slate-800"
+              >
+                {copiedAdminKey ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedAdminKey ? 'Copied' : 'Copy'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAdminKey(false);
+                  setAdminUnlocked(false);
+                  setUnlockInput('');
+                  onApiKeyChange('');
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <Lock className="h-3.5 w-3.5" />
+                Lock
+              </button>
+            </div>
+          </div>
         )}
       </section>
+
+      {/* 2B. External App Plug-In API Endpoint (Norra AI, Scores, etc.) */}
+      <ExternalApiPlugCard
+        apiBaseUrl={normalizedBase}
+        activeKey={issuedSecret?.api_key || selfResult?.api_key || apiKey}
+        isAdmin={adminUnlocked && !issuedSecret?.api_key && !selfResult?.api_key}
+      />
 
       {/* 3. Admin Monetization, Payment Gateways, CSV Ledger & Google Workspace */}
       {adminUnlocked && (
@@ -1190,25 +1254,42 @@ export default function TenantsView({
             </p>
           </div>
 
-          <form onSubmit={handleIssueKey} className="flex w-full sm:w-auto items-center gap-2">
-            <input
-              type="text"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              disabled={!adminUnlocked}
-              placeholder="Admin-issue for user..."
-              aria-label="New tenant name"
-              className="h-9 min-w-0 flex-1 sm:flex-initial sm:w-48 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-[#f05e0c] focus:bg-white dark:focus:bg-slate-900 focus:outline-none disabled:opacity-50"
-            />
-            <button
-              type="submit"
-              disabled={!adminUnlocked || issuing || !newName.trim()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#f05e0c] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#d94e04] disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              {issuing ? 'Issuing...' : 'Issue Key'}
-            </button>
-          </form>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+            {adminUnlocked && (
+              <div className="flex items-center gap-1.5 text-[11px]">
+                <span className="text-slate-400">Quick fill:</span>
+                {(['norra-ai', 'scores-app'] as const).map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setNewName(preset)}
+                    className="rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2 py-1 font-mono text-[11px] text-slate-700 dark:text-slate-300 hover:border-[#f05e0c] hover:text-[#f05e0c]"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            )}
+            <form onSubmit={handleIssueKey} className="flex w-full sm:w-auto items-center gap-2">
+              <input
+                type="text"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                disabled={!adminUnlocked}
+                placeholder="App or user name (e.g. norra-ai)..."
+                aria-label="New tenant or app name"
+                className="h-9 min-w-0 flex-1 sm:flex-initial sm:w-52 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-[#f05e0c] focus:bg-white dark:focus:bg-slate-900 focus:outline-none disabled:opacity-50"
+              />
+              <button
+                type="submit"
+                disabled={!adminUnlocked || issuing || !newName.trim()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#f05e0c] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#d94e04] disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                {issuing ? 'Issuing...' : 'Issue Key'}
+              </button>
+            </form>
+          </div>
         </div>
 
         {issuedSecret && (

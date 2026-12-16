@@ -3,6 +3,9 @@
 import React, { useMemo, useState } from 'react';
 import {
   Activity,
+  Check,
+  Copy,
+  Github,
   KeyRound,
   Lock,
   Plus,
@@ -96,6 +99,7 @@ export default function PoolOverview({
   const [importing, setImporting] = useState(false);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
   const [keyDraft, setKeyDraft] = useState(apiKey);
+  const [copiedProxyId, setCopiedProxyId] = useState<string | null>(null);
 
   const proxies = useMemo(() => snapshot?.proxies ?? [], [snapshot?.proxies]);
   const metrics = snapshot?.metrics;
@@ -104,6 +108,13 @@ export default function PoolOverview({
   const isAdmin = viewer?.role === 'admin';
   const proxiesRedacted = viewer ? viewer.proxies_redacted : true;
   const canMutateRows = isAuthenticated && !proxiesRedacted;
+  const previewCount = useMemo(
+    () => proxies.filter((p) => p.is_preview).length,
+    [proxies]
+  );
+  const hiddenCount =
+    viewer?.hidden_proxies_count ??
+    (proxiesRedacted ? Math.max(0, (metrics?.healthy_count ?? 0) - previewCount) : 0);
 
   const filteredProxies = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -602,19 +613,52 @@ export default function PoolOverview({
                   const tone = getLatencyTone(proxy.latency_ms);
                   const anonTone = getAnonymityTone(proxy.anonymity);
                   const isBusy = busyProxyId === proxy.id;
+                  const isRowLocked = proxiesRedacted && !proxy.is_preview;
+                  const endpointStr = `${proxy.host}:${proxy.port}`;
                   return (
                     <tr
                       key={proxy.id}
-                      className="h-10 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                      className={`h-10 transition-colors ${
+                        proxy.is_preview
+                          ? 'bg-emerald-50/40 dark:bg-emerald-950/15 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/25'
+                          : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
+                      }`}
                     >
                       <td className="px-5 py-2 font-mono text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
-                        {proxiesRedacted ? (
+                        {isRowLocked ? (
                           <span className="inline-flex items-center gap-1.5 text-slate-400 dark:text-slate-500 select-none">
                             <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
                             <span>•••.•••.•••.•••:••••</span>
                           </span>
                         ) : (
-                          <span>{proxy.host}:{proxy.port}</span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span>{endpointStr}</span>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(`${proxy.protocol}://${endpointStr}`);
+                                  setCopiedProxyId(proxy.id);
+                                  setTimeout(() => setCopiedProxyId(null), 1500);
+                                } catch {
+                                  // Ignore clipboard errors
+                                }
+                              }}
+                              title="Copy proxy URL"
+                              className="rounded p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                            >
+                              {copiedProxyId === proxy.id ? (
+                                <Check className="h-3 w-3 text-emerald-500" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                            </button>
+                          </span>
+                        )}
+                        {proxy.is_preview && (
+                          <span className="ml-2 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                            LIVE SAMPLE
+                          </span>
                         )}
                         {proxy.has_auth && (
                           <span className="ml-2 text-[10px] font-semibold uppercase text-[#f05e0c] dark:text-orange-400">
@@ -634,7 +678,7 @@ export default function PoolOverview({
                         {anonTone.label}
                       </td>
                       <td className="px-4 py-2 font-mono text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
-                        {proxiesRedacted ? (
+                        {isRowLocked ? (
                           <span className="text-slate-400 dark:text-slate-500 select-none">Locked</span>
                         ) : (
                           proxy.exit_ip ?? '—'
@@ -696,6 +740,46 @@ export default function PoolOverview({
                 })}
               </tbody>
             </table>
+
+            {proxiesRedacted && (metrics?.healthy_count ?? 0) > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/70 px-5 py-3.5">
+                <div className="text-xs text-slate-700 dark:text-slate-300">
+                  Showing{' '}
+                  <strong className="font-mono text-emerald-700 dark:text-emerald-400">
+                    {previewCount}
+                  </strong>{' '}
+                  live sample {previewCount === 1 ? 'proxy' : 'proxies'} out of{' '}
+                  <strong className="font-mono">{metrics?.healthy_count ?? 0}</strong> validated
+                  {hiddenCount > 0 ? (
+                    <>
+                      {' '}
+                      · <strong className="font-mono text-[#f05e0c]">{hiddenCount}</strong> more
+                      locked
+                    </>
+                  ) : null}
+                  . Unlock full rotating API access via Team Mode or self-host your own instance.
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onNavigateToTenants}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#f05e0c] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#d94e04] transition-colors"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                    Get API Key / Team Mode
+                  </button>
+                  <a
+                    href="https://github.com/mikaelkraft/ipcraze"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  >
+                    <Github className="h-3.5 w-3.5" aria-hidden="true" />
+                    Fork &amp; Host Free
+                  </a>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </section>

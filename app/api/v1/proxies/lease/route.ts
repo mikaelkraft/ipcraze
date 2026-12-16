@@ -31,11 +31,13 @@ export async function POST(req: NextRequest) {
     session_id?: string;
     anonymity?: AnonymityLevel;
     country?: string;
+    prefer_https?: boolean;
   };
   const lease = engine.leaseProxy(body.protocols, undefined, principal.tenantId, {
     sessionId: body.session_id,
     anonymity: body.anonymity,
     country: body.country,
+    preferHttps: body.prefer_https,
   });
   if (!lease) {
     return NextResponse.json(

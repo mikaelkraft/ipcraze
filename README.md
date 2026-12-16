@@ -81,8 +81,8 @@ IPCRAZE_API_KEY="ipc_your_issued_scoped_key"
 
 | Method & Path | Purpose | Key Request Fields |
 |---|---|---|
-| `POST /relay` | Single-call rotating failover HTTP request (auto-evicts dead proxies & retries) | `target_url`, `method` (`GET`/`POST`/`HEAD`), `headers`, `body`, `max_attempts` (1–5), `timeout_sec` (1–15), `protocols`, `anonymity`, `country`, `session_id` |
-| `POST /proxies/lease` | Lease a latency-weighted proxy URL (`http`/`https`/`socks4`/`socks5`) | `protocols`, `anonymity`, `country`, `session_id` |
+| `POST /relay` | Single-call rotating failover HTTP/HTTPS request (auto-decodes chunked & gzip/deflate/br, prefers `socks5`/`https` for `https://`, auto-evicts dead proxies & retries) | `target_url`, `method` (`GET`/`POST`/`HEAD`), `headers`, `body`, `max_attempts` (1–5), `timeout_sec` (1–15), `protocols`, `anonymity`, `country`, `session_id`, `include_body`, `max_body_bytes` (up to `131072`), `retry_on_status` (e.g. `[403, 429, 502, 503]`) |
+| `POST /proxies/lease` | Lease a latency-weighted proxy URL (`http`/`https`/`socks4`/`socks5`) | `protocols`, `prefer_https`, `anonymity`, `country`, `session_id` |
 | `POST /proxies/evict` | Immediately quarantine a blocked/dead proxy and trigger replenishment | `proxy_id`, `reason` |
 | `GET /pool` | Verify key auth (`viewer.authenticated`) and inspect pool health (`metrics.healthy_count`) | — |
 
@@ -103,11 +103,13 @@ export async function relayViaIPcraze(targetUrl: string, sessionId?: string) {
       target_url: targetUrl,
       method: "GET",
       max_attempts: 3,
+      include_body: true,
+      retry_on_status: [403, 429, 502, 503],
       session_id: sessionId,
     }),
   });
   if (!res.ok) throw new Error(`IPcraze HTTP ${res.status}: ${await res.text()}`);
-  return res.json(); // { status_code, proxy_id, latency_ms, attempts, headers, body_preview }
+  return res.json(); // { status_code, proxy_id, latency_ms, attempts, headers, body_preview, body, body_truncated }
 }
 ```
 

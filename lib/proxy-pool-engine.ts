@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import tls from 'node:tls';
+import zlib from 'node:zlib';
 import type {
   AlertTestResponse,
   AnonymityLevel,
@@ -470,47 +471,293 @@ class BoundedRateLimiter {
   }
 }
 
-function extractExitInfo(rawBody: string): { exitIp: string | null; country: string | null } {
-  const snippet = rawBody.trim().slice(0, 384);
-  try {
-    const parsed = JSON.parse(snippet) as Record<string, unknown>;
-    const ipVal = parsed.ip ?? parsed.origin;
-    const countryVal = parsed.country ?? parsed.country_code;
-    const exitIp =
-      typeof ipVal === 'string' && ipVal.length > 0 ? ipVal.split(',')[0].trim() : null;
-    const country =
-      typeof countryVal === 'string' && countryVal.trim().length === 2
-        ? countryVal.trim().toUpperCase()
-        : null;
-    return { exitIp, country };
-  } catch {
-    // Fallback regex
-  }
-  const match = snippet.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/);
-  return { exitIp: match ? match[0] : null, country: null };
+const MAX_RELAY_RESPONSE_BODY_BYTES = 131072; // 128 KB hard cap for untruncated relay responses
+const DEFAULT_SOCKET_READ_BYTES = 32768;
+const GEOIP_CACHE_MAX_ENTRIES = 5000;
+const GEOIP_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const geoIpCache = new Map<string, { country: string | null; expiresAt: number }>();
+const geoIpInFlight = new Map<string, Promise<string | null>>();
+
+function normalizeIso2(val: unknown): string | null {
+  if (typeof val !== 'string') return null;
+  const trimmed = val.trim().toUpperCase();
+  return /^[A-Z]{2}$/.test(trimmed) ? trimmed : null;
 }
 
-function parseHttpResponse(raw: string): {
+export async function lookupIpCountry(ipOrHost: string | null | undefined): Promise<string | null> {
+  const clean = (ipOrHost || '').trim();
+  if (!clean || !net.isIP(clean) || isBlockedIpAddress(clean)) return null;
+
+  const now = Date.now();
+  const cached = geoIpCache.get(clean);
+  if (cached && cached.expiresAt > now) {
+    geoIpCache.delete(clean);
+    geoIpCache.set(clean, cached);
+    return cached.country;
+  }
+
+  const existing = geoIpInFlight.get(clean);
+  if (existing) return existing;
+
+  const task = (async (): Promise<string | null> => {
+    const fetchWithTimeout = async (url: string, timeoutMs: number): Promise<unknown | null> => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, {
+          signal: controller.signal,
+          headers: { Accept: 'application/json', 'User-Agent': 'IPcraze/1.0' },
+          cache: 'no-store',
+        });
+        if (!res.ok) return null;
+        return await res.json();
+      } catch {
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    let country: string | null = null;
+    const primary = (await fetchWithTimeout(
+      `https://api.country.is/${encodeURIComponent(clean)}`,
+      1500
+    )) as Record<string, unknown> | null;
+    country = normalizeIso2(primary?.country);
+
+    if (!country) {
+      const fallback = (await fetchWithTimeout(
+        `http://ip-api.com/json/${encodeURIComponent(clean)}?fields=status,countryCode`,
+        1500
+      )) as Record<string, unknown> | null;
+      if (fallback?.status === 'success') {
+        country = normalizeIso2(fallback.countryCode);
+      }
+    }
+
+    geoIpCache.set(clean, { country, expiresAt: Date.now() + GEOIP_CACHE_TTL_MS });
+    while (geoIpCache.size > GEOIP_CACHE_MAX_ENTRIES) {
+      const oldest = geoIpCache.keys().next().value;
+      if (!oldest) break;
+      geoIpCache.delete(oldest);
+    }
+    return country;
+  })().finally(() => {
+    geoIpInFlight.delete(clean);
+  });
+
+  geoIpInFlight.set(clean, task);
+  return task;
+}
+
+export function extractExitInfo(rawBody: string): { exitIp: string | null; country: string | null } {
+  const snippet = rawBody.trim().slice(0, 512);
+  try {
+    const parsed = JSON.parse(snippet) as Record<string, unknown>;
+    const ipVal = parsed.ip ?? parsed.origin ?? parsed.query;
+    const countryVal =
+      parsed.country ?? parsed.country_code ?? parsed.countryCode ?? parsed.cc ?? parsed.loc;
+    const exitIp =
+      typeof ipVal === 'string' && ipVal.length > 0 ? ipVal.split(',')[0].trim() : null;
+    const country = normalizeIso2(countryVal);
+    return { exitIp, country };
+  } catch {
+    // Fallback regex (including Cloudflare /cdn-cgi/trace format: ip=x.x.x.x / loc=US)
+  }
+  const match = snippet.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/);
+  const locMatch = snippet.match(/(?:^|\n)loc=([A-Z]{2})(?:\r?\n|$)/i);
+  return {
+    exitIp: match ? match[0] : null,
+    country: locMatch ? normalizeIso2(locMatch[1]) : null,
+  };
+}
+
+export function decodeChunkedBuffer(rawBody: Buffer): Buffer {
+  const chunks: Buffer[] = [];
+  let offset = 0;
+  const len = rawBody.length;
+
+  while (offset < len) {
+    const lineEnd = rawBody.indexOf('\r\n', offset);
+    if (lineEnd === -1) {
+      // Partial trailing data without terminator; stop cleanly if chunks already decoded
+      if (chunks.length === 0) return rawBody;
+      break;
+    }
+    const sizeLine = rawBody.subarray(offset, lineEnd).toString('ascii').trim();
+    if (!sizeLine) {
+      offset = lineEnd + 2;
+      continue;
+    }
+    const semi = sizeLine.indexOf(';');
+    const hexPart = (semi >= 0 ? sizeLine.slice(0, semi) : sizeLine).trim();
+    if (!/^[0-9a-fA-F]+$/.test(hexPart)) {
+      return chunks.length > 0 ? Buffer.concat(chunks) : rawBody;
+    }
+    const chunkSize = Number.parseInt(hexPart, 16);
+    offset = lineEnd + 2;
+
+    if (chunkSize === 0) {
+      break;
+    }
+
+    const available = len - offset;
+    if (available <= 0) break;
+    const take = Math.min(chunkSize, available);
+    chunks.push(rawBody.subarray(offset, offset + take));
+    offset += take;
+
+    // Skip trailing CRLF after chunk payload
+    if (offset + 1 < len && rawBody[offset] === 0x0d && rawBody[offset + 1] === 0x0a) {
+      offset += 2;
+    } else if (offset < len && rawBody[offset] === 0x0a) {
+      offset += 1;
+    }
+  }
+
+  return chunks.length > 0 ? Buffer.concat(chunks) : Buffer.alloc(0);
+}
+
+export function decompressBodyBuffer(body: Buffer, contentEncoding?: string): Buffer {
+  if (!body.length || !contentEncoding) return body;
+  const encodings = contentEncoding
+    .toLowerCase()
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .reverse();
+
+  let current = body;
+  const maxOutputLength = MAX_RELAY_RESPONSE_BODY_BYTES + 32768;
+
+  for (const enc of encodings) {
+    if (enc === 'identity') continue;
+    try {
+      if (enc === 'gzip' || enc === 'x-gzip') {
+        current = zlib.gunzipSync(current, { maxOutputLength });
+      } else if (enc === 'deflate') {
+        try {
+          current = zlib.inflateSync(current, { maxOutputLength });
+        } catch {
+          current = zlib.inflateRawSync(current, { maxOutputLength });
+        }
+      } else if (enc === 'br') {
+        current = zlib.brotliDecompressSync(current, { maxOutputLength });
+      }
+    } catch {
+      // If upstream truncated or sent invalid compressed bytes, keep best-effort buffer
+      return current;
+    }
+  }
+  return current;
+}
+
+function truncateUtf8ToBytes(text: string, maxBytes: number): { value: string; truncated: boolean } {
+  const buf = Buffer.from(text, 'utf8');
+  if (buf.length <= maxBytes) {
+    return { value: text, truncated: false };
+  }
+  // Slice byte-safely without splitting a multi-byte UTF-8 sequence
+  let end = maxBytes;
+  while (end > 0 && (buf[end] & 0xc0) === 0x80) {
+    end -= 1;
+  }
+  return { value: buf.subarray(0, end).toString('utf8'), truncated: true };
+}
+
+export function parseHttpResponse(raw: Buffer | string): {
   statusCode: number;
   headers: Record<string, string>;
   body: string;
+  bodyBytes: number;
 } {
-  const sepIndex = raw.indexOf('\r\n\r\n');
-  const headerPart = sepIndex >= 0 ? raw.slice(0, sepIndex) : raw;
-  const bodyPart = sepIndex >= 0 ? raw.slice(sepIndex + 4) : '';
-  const lines = headerPart.split('\r\n');
-  const statusMatch = lines[0]?.match(/HTTP\/\d\.\d\s+(\d{3})/);
+  const rawBuf = typeof raw === 'string' ? Buffer.from(raw, 'utf8') : raw;
+  let sepIndex = rawBuf.indexOf('\r\n\r\n');
+  let sepLen = 4;
+  if (sepIndex < 0) {
+    sepIndex = rawBuf.indexOf('\n\n');
+    sepLen = 2;
+  }
+
+  const headerPart = (sepIndex >= 0 ? rawBuf.subarray(0, sepIndex) : rawBuf).toString('latin1');
+  const rawBodyBuf = sepIndex >= 0 ? rawBuf.subarray(sepIndex + sepLen) : Buffer.alloc(0);
+  const lines = headerPart.split(/\r?\n/);
+  const statusMatch = lines[0]?.match(/HTTP\/\d(?:\.\d)?\s+(\d{3})/);
   const statusCode = statusMatch ? Number(statusMatch[1]) : 0;
-  const headers: Record<string, string> = {};
-  for (let i = 1; i < lines.length && i <= 15; i += 1) {
+
+  // Parse all upstream headers (up to 128) so Transfer-Encoding / Content-Encoding are never missed
+  const allHeaders: Record<string, string> = {};
+  for (let i = 1; i < lines.length && i <= 128; i += 1) {
     const colon = lines[i].indexOf(':');
     if (colon > 0) {
-      headers[lines[i].slice(0, colon).trim().toLowerCase()] = lines[i]
-        .slice(colon + 1)
-        .trim();
+      const key = lines[i].slice(0, colon).trim().toLowerCase();
+      const val = lines[i].slice(colon + 1).trim();
+      if (key) {
+        allHeaders[key] = allHeaders[key] ? `${allHeaders[key]}, ${val}` : val;
+      }
     }
   }
-  return { statusCode, headers, body: bodyPart };
+
+  let bodyBuf = rawBodyBuf;
+  const transferEncoding = allHeaders['transfer-encoding']?.toLowerCase() || '';
+  if (transferEncoding.includes('chunked')) {
+    bodyBuf = decodeChunkedBuffer(bodyBuf);
+  }
+
+  const contentEncoding = allHeaders['content-encoding'];
+  if (contentEncoding) {
+    bodyBuf = decompressBodyBuffer(bodyBuf, contentEncoding);
+  }
+
+  // Expose a compact header subset (up to 32) while preserving key transport/content headers
+  const headers: Record<string, string> = {};
+  const priorityKeys = [
+    'content-type',
+    'content-length',
+    'content-encoding',
+    'transfer-encoding',
+    'location',
+    'cache-control',
+    'retry-after',
+    'etag',
+    'date',
+    'server',
+  ];
+  for (const pk of priorityKeys) {
+    if (allHeaders[pk] !== undefined) headers[pk] = allHeaders[pk];
+  }
+  for (const [k, v] of Object.entries(allHeaders)) {
+    if (Object.keys(headers).length >= 32) break;
+    if (headers[k] === undefined) headers[k] = v;
+  }
+
+  return {
+    statusCode,
+    headers,
+    body: bodyBuf.toString('utf8'),
+    bodyBytes: bodyBuf.length,
+  };
+}
+
+function isHttpMessageComplete(buf: Buffer): boolean {
+  const sepIndex = buf.indexOf('\r\n\r\n');
+  if (sepIndex < 0) return false;
+  const headerText = buf.subarray(0, sepIndex).toString('latin1');
+  const bodyPart = buf.subarray(sepIndex + 4);
+  if (/^transfer-encoding:\s*[^\r\n]*chunked/im.test(headerText)) {
+    return (
+      bodyPart.indexOf('\r\n0\r\n\r\n') >= 0 ||
+      (bodyPart.length >= 5 && bodyPart.subarray(0, 5).equals(Buffer.from('0\r\n\r\n')))
+    );
+  }
+  const clMatch = headerText.match(/^content-length:\s*(\d+)/im);
+  if (clMatch) {
+    const expected = Number(clMatch[1]);
+    if (Number.isFinite(expected) && expected >= 0) {
+      return bodyPart.length >= expected;
+    }
+  }
+  return false;
 }
 
 async function performProxiedHttpRequest(options: {
@@ -524,10 +771,12 @@ async function performProxiedHttpRequest(options: {
   headers?: Record<string, string>;
   body?: string;
   timeoutMs: number;
+  maxResponseBytes?: number;
 }): Promise<{
   statusCode: number;
   headers: Record<string, string>;
   body: string;
+  bodyBytes: number;
   latencyMs: number;
 }> {
   if (CONTROL_CHAR_PATTERN.test(options.targetUrl)) {
@@ -543,6 +792,10 @@ async function performProxiedHttpRequest(options: {
   }
   const sanitizedHeaders = sanitizeRelayHeaders(options.headers);
   const pathAndQuery = `${target.pathname || '/'}${target.search || ''}`;
+  const maxReadBytes = Math.min(
+    MAX_RELAY_RESPONSE_BODY_BYTES + 32768,
+    Math.max(DEFAULT_SOCKET_READ_BYTES, options.maxResponseBytes ?? DEFAULT_SOCKET_READ_BYTES)
+  );
 
   const started = Date.now();
 
@@ -564,7 +817,7 @@ async function performProxiedHttpRequest(options: {
       }
     }, options.timeoutMs);
 
-    const finishOk = (rawResponse: string) => {
+    const finishOk = (rawResponse: Buffer) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -578,6 +831,7 @@ async function performProxiedHttpRequest(options: {
         statusCode: parsed.statusCode,
         headers: parsed.headers,
         body: parsed.body,
+        bodyBytes: parsed.bodyBytes,
         latencyMs: Math.max(1, Date.now() - started),
       });
     };
@@ -592,13 +846,20 @@ async function performProxiedHttpRequest(options: {
 
     const buildHttpPayload = (useAbsoluteForm: boolean): string => {
       const reqPath = useAbsoluteForm ? options.targetUrl : pathAndQuery;
-      const lines = [
-        `${method} ${reqPath} HTTP/1.1`,
-        `Host: ${target.host}`,
-        'User-Agent: IPcraze/1.0',
-        'Accept: */*',
-        'Connection: close',
-      ];
+      const callerHeaderKeys = new Set(
+        Object.keys(sanitizedHeaders || {}).map((k) => k.toLowerCase())
+      );
+      const lines = [`${method} ${reqPath} HTTP/1.1`, `Host: ${target.host}`];
+      if (!callerHeaderKeys.has('user-agent')) {
+        lines.push('User-Agent: IPcraze/1.0');
+      }
+      if (!callerHeaderKeys.has('accept')) {
+        lines.push('Accept: */*');
+      }
+      if (!callerHeaderKeys.has('accept-encoding')) {
+        lines.push('Accept-Encoding: identity');
+      }
+      lines.push('Connection: close');
       if (
         useAbsoluteForm &&
         options.proxyUsername !== undefined &&
@@ -624,14 +885,45 @@ async function performProxiedHttpRequest(options: {
     };
 
     const attachResponseReader = (stream: net.Socket | tls.TLSSocket) => {
-      let acc = '';
+      const chunks: Buffer[] = [];
+      let totalBytes = 0;
+
       stream.on('data', (chunk: Buffer) => {
-        if (acc.length < 16384) {
-          acc += chunk.toString('utf8');
+        if (settled) return;
+        const remaining = maxReadBytes - totalBytes;
+        if (remaining > 0) {
+          const slice = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
+          chunks.push(slice);
+          totalBytes += slice.length;
+        }
+        if (totalBytes >= maxReadBytes) {
+          finishOk(Buffer.concat(chunks, totalBytes));
+          return;
+        }
+        if (method === 'HEAD') {
+          const combined = Buffer.concat(chunks, totalBytes);
+          if (combined.indexOf('\r\n\r\n') >= 0) {
+            finishOk(combined);
+          }
+          return;
+        }
+        const combined = Buffer.concat(chunks, totalBytes);
+        if (isHttpMessageComplete(combined)) {
+          finishOk(combined);
         }
       });
-      stream.on('end', () => finishOk(acc));
-      stream.on('error', (err) => finishErr(err));
+      stream.on('end', () => finishOk(Buffer.concat(chunks, totalBytes)));
+      stream.on('error', (err) => {
+        // Some proxies reset TCP right after delivering a complete HTTP body
+        if (totalBytes > 0) {
+          const combined = Buffer.concat(chunks, totalBytes);
+          if (combined.indexOf('\r\n\r\n') >= 0) {
+            finishOk(combined);
+            return;
+          }
+        }
+        finishErr(err);
+      });
     };
 
     const upgradeToTlsIfNeeded = (baseSocket: net.Socket) => {
@@ -3474,8 +3766,16 @@ class ProxyPoolEngine {
         timeoutMs: Math.round(this.validationTimeoutSec * 1000),
       });
       if (res.statusCode >= 400) return null;
-      const { exitIp, country } = extractExitInfo(res.body);
+      const { exitIp, country: detectedCountry } = extractExitInfo(res.body);
       const anonymity = this.classifyAnonymity(res.body, exitIp);
+      let resolvedCountry = normalizeIso2(candidate.country) ?? detectedCountry;
+      if (!resolvedCountry) {
+        resolvedCountry = await lookupIpCountry(exitIp || candidate.host);
+      }
+      const supportsHttps =
+        targetUrl.toLowerCase().startsWith('https://') ||
+        candidate.protocol === 'socks5' ||
+        candidate.protocol === 'https';
       if (candidate.username !== undefined && candidate.password !== undefined) {
         this.proxyAuth.set(candidate.id, [candidate.username, candidate.password]);
       }
@@ -3492,8 +3792,9 @@ class ProxyPoolEngine {
         source: candidate.source,
         exit_ip: exitIp,
         anonymity,
-        country: candidate.country ?? country,
+        country: resolvedCountry,
         has_auth: Boolean(candidate.username && candidate.password),
+        supports_https: supportsHttps,
       };
     } catch {
       return null;
@@ -3728,12 +4029,14 @@ class ProxyPoolEngine {
       sessionId?: string | null;
       anonymity?: AnonymityLevel | null;
       country?: string | null;
+      preferHttps?: boolean;
     }
   ): LeaseResponse | null {
     this.purgeExpiredStickySessions();
     const cleanSession = options?.sessionId?.trim() || null;
     const cleanCountry = options?.country?.trim().toUpperCase() || null;
     const anonymity = options?.anonymity ?? null;
+    const preferHttps = Boolean(options?.preferHttps) && (!protocols || protocols.length === 0);
 
     let chosen: ProxyRecord | null = null;
     if (cleanSession) {
@@ -3745,7 +4048,8 @@ class ProxyPoolEngine {
           (!protocols || protocols.length === 0 || protocols.includes(pinned.protocol)) &&
           (!excludeIds || !excludeIds.has(pinned.id)) &&
           (!anonymity || pinned.anonymity === anonymity) &&
-          (!cleanCountry || pinned.country === cleanCountry)
+          (!cleanCountry || pinned.country === cleanCountry) &&
+          (!preferHttps || pinned.supports_https !== false)
         ) {
           chosen = pinned;
           this.stickySessions.delete(cleanSession);
@@ -3755,7 +4059,7 @@ class ProxyPoolEngine {
     }
 
     if (!chosen) {
-      const eligible = Array.from(this.proxies.values()).filter((p) => {
+      const allEligible = Array.from(this.proxies.values()).filter((p) => {
         if (protocols && protocols.length > 0 && !protocols.includes(p.protocol)) return false;
         if (excludeIds && excludeIds.has(p.id)) return false;
         if (anonymity && p.anonymity !== anonymity) return false;
@@ -3763,10 +4067,31 @@ class ProxyPoolEngine {
         return true;
       });
 
-      if (eligible.length === 0) {
+      if (allEligible.length === 0) {
         this.triggerBackgroundReplenish();
         this.maybeTriggerLowPoolAlert('Lease pool empty');
         return null;
+      }
+
+      // For HTTPS targets with no explicit protocol filter, prefer socks5/https (and confirmed HTTPS proxies) first
+      let eligible = allEligible;
+      if (preferHttps) {
+        const httpsPrimary = allEligible.filter(
+          (p) => p.protocol === 'socks5' || p.protocol === 'https'
+        );
+        if (httpsPrimary.length > 0) {
+          eligible = httpsPrimary;
+        } else {
+          const httpsConfirmed = allEligible.filter((p) => p.supports_https === true);
+          if (httpsConfirmed.length > 0) {
+            eligible = httpsConfirmed;
+          } else {
+            const notKnownBroken = allEligible.filter((p) => p.supports_https !== false);
+            if (notKnownBroken.length > 0) {
+              eligible = notKnownBroken;
+            }
+          }
+        }
       }
 
       const nowMs = Date.now();
@@ -3823,6 +4148,7 @@ class ProxyPoolEngine {
       exit_ip: chosen.exit_ip,
       anonymity: chosen.anonymity,
       country: chosen.country,
+      supports_https: chosen.supports_https,
       session_id: cleanSession,
       remaining_healthy: this.proxies.size,
     };
@@ -3990,6 +4316,9 @@ class ProxyPoolEngine {
       session_id?: string | null;
       anonymity?: AnonymityLevel | null;
       country?: string | null;
+      include_body?: boolean;
+      max_body_bytes?: number;
+      retry_on_status?: number[];
     },
     tenantId?: string | null
   ): Promise<RelayResponse> {
@@ -4011,15 +4340,69 @@ class ProxyPoolEngine {
 
     const maxAttempts = Math.min(5, Math.max(1, input.max_attempts ?? 2));
     const timeoutMs = Math.min(15000, Math.max(1000, Math.round((input.timeout_sec ?? 5) * 1000)));
+    const isHttpsTarget = input.target_url.trim().toLowerCase().startsWith('https://');
+    const wantsFullBody = Boolean(input.include_body) || input.max_body_bytes !== undefined;
+    const requestedMaxBody =
+      typeof input.max_body_bytes === 'number' && Number.isFinite(input.max_body_bytes)
+        ? Math.floor(input.max_body_bytes)
+        : MAX_RELAY_RESPONSE_BODY_BYTES;
+    const effectiveMaxBodyBytes = Math.min(
+      MAX_RELAY_RESPONSE_BODY_BYTES,
+      Math.max(1, requestedMaxBody)
+    );
+    const maxResponseBytes = wantsFullBody
+      ? effectiveMaxBodyBytes + 32768
+      : DEFAULT_SOCKET_READ_BYTES;
+
+    const retryStatusSet = new Set<number>();
+    if (Array.isArray(input.retry_on_status)) {
+      for (const code of input.retry_on_status.slice(0, 20)) {
+        const n = Number(code);
+        if (Number.isInteger(n) && n >= 100 && n <= 599) {
+          retryStatusSet.add(n);
+        }
+      }
+    }
+
     const tried = new Set<string>();
     const evictedProxies: string[] = [];
     let lastError = 'No healthy proxies available';
+    let lastRetryableResponse: RelayResponse | null = null;
+
+    const buildRelayResponse = (
+      res: {
+        statusCode: number;
+        headers: Record<string, string>;
+        body: string;
+        latencyMs: number;
+      },
+      leaseId: string,
+      attempt: number
+    ): RelayResponse => {
+      const response: RelayResponse = {
+        status_code: res.statusCode,
+        proxy_id: leaseId,
+        proxy_url: leaseId,
+        latency_ms: res.latencyMs,
+        attempts: attempt,
+        evicted_proxies: [...evictedProxies],
+        headers: res.headers,
+        body_preview: res.body.slice(0, 1500),
+      };
+      if (wantsFullBody) {
+        const sliced = truncateUtf8ToBytes(res.body, effectiveMaxBodyBytes);
+        response.body = sliced.value;
+        response.body_truncated = sliced.truncated;
+      }
+      return response;
+    };
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       const lease = this.leaseProxy(input.protocols, tried, undefined, {
         sessionId: input.session_id,
         anonymity: input.anonymity,
         country: input.country,
+        preferHttps: isHttpsTarget && (!input.protocols || input.protocols.length === 0),
       });
       if (!lease) break;
       tried.add(lease.proxy_id);
@@ -4037,7 +4420,28 @@ class ProxyPoolEngine {
           headers: safeHeaders,
           body: input.body,
           timeoutMs,
+          maxResponseBytes,
         });
+
+        // Mark proxy as confirmed HTTPS-capable when an https:// relay succeeds
+        if (isHttpsTarget) {
+          const rec = this.proxies.get(lease.proxy_id);
+          if (rec && rec.supports_https !== true) {
+            rec.supports_https = true;
+          }
+        }
+
+        // Optional status-code retry (e.g. WAF 403/429/503): rotate to another proxy WITHOUT evicting
+        if (retryStatusSet.has(res.statusCode) && attempt < maxAttempts) {
+          lastRetryableResponse = buildRelayResponse(res, lease.proxy_id, attempt);
+          this.recordEvent(
+            'relay',
+            `Rotating after HTTP ${res.statusCode} via ${lease.proxy_id}`,
+            `attempt=${attempt}/${maxAttempts}`
+          );
+          continue;
+        }
+
         this.successfulRelays += 1;
         if (tenantId) {
           const tenant = this.tenantsById.get(tenantId);
@@ -4051,21 +4455,20 @@ class ProxyPoolEngine {
           `Relayed ${input.method || 'GET'} via ${lease.proxy_id}`,
           `HTTP ${res.statusCode}`
         );
-        return {
-          status_code: res.statusCode,
-          proxy_id: lease.proxy_id,
-          proxy_url: lease.proxy_id,
-          latency_ms: res.latencyMs,
-          attempts: attempt,
-          evicted_proxies: evictedProxies,
-          headers: res.headers,
-          body_preview: res.body.slice(0, 1500),
-        };
+        return buildRelayResponse(res, lease.proxy_id, attempt);
       } catch (err) {
         lastError = err instanceof Error ? err.message : 'Relay failure';
+        if (isHttpsTarget && lease.protocol === 'http') {
+          const rec = this.proxies.get(lease.proxy_id);
+          if (rec) rec.supports_https = false;
+        }
         this.evictProxy(lease.proxy_id, `relay_failed:${lastError.slice(0, 60)}`);
         evictedProxies.push(lease.proxy_id);
       }
+    }
+
+    if (lastRetryableResponse) {
+      return lastRetryableResponse;
     }
 
     throw new Error(lastError);

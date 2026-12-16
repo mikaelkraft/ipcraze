@@ -413,6 +413,7 @@ async def lease_proxy(
         session_id=payload.session_id if payload else None,
         anonymity=payload.anonymity if payload else None,
         country=payload.country if payload else None,
+        prefer_https=payload.prefer_https if payload else False,
     )
     if lease is None:
         raise HTTPException(

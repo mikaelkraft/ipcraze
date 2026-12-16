@@ -50,6 +50,7 @@ class ProxyRecord(BaseModel):
     anonymity: AnonymityLevel = "unknown"
     country: str | None = None
     has_auth: bool = False
+    supports_https: bool | None = None
 
 
 class AuditEvent(BaseModel):
@@ -165,6 +166,7 @@ class LeaseRequest(BaseModel):
     session_id: str | None = Field(default=None, max_length=64)
     anonymity: AnonymityLevel | None = None
     country: str | None = Field(default=None, max_length=8)
+    prefer_https: bool = False
 
 
 class LeaseResponse(BaseModel):
@@ -177,6 +179,7 @@ class LeaseResponse(BaseModel):
     exit_ip: str | None = None
     anonymity: AnonymityLevel = "unknown"
     country: str | None = None
+    supports_https: bool | None = None
     session_id: str | None = None
     remaining_healthy: int
 
@@ -230,6 +233,9 @@ class RelayRequest(BaseModel):
     session_id: str | None = Field(default=None, max_length=64)
     anonymity: AnonymityLevel | None = None
     country: str | None = Field(default=None, max_length=8)
+    include_body: bool = False
+    max_body_bytes: int | None = Field(default=None, ge=1, le=131072)
+    retry_on_status: list[int] | None = Field(default=None, max_length=20)
 
 
 class RelayResponse(BaseModel):
@@ -241,6 +247,8 @@ class RelayResponse(BaseModel):
     evicted_proxies: list[str]
     headers: dict[str, str]
     body_preview: str
+    body: str | None = None
+    body_truncated: bool | None = None
 
 
 class TenantRecord(BaseModel):

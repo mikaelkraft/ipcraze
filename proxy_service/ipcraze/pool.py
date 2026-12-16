@@ -74,6 +74,35 @@ HTML_TABLE_RE = re.compile(
 )
 USER_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,47}$")
 HEADER_NAME_RE = re.compile(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$")
+ISO2_RE = re.compile(r"^[A-Z]{2}$")
+MAX_RELAY_RESPONSE_BODY_BYTES = 131072
+GEOIP_CACHE_MAX_ENTRIES = 5000
+GEOIP_CACHE_TTL_SEC = 86400.0
+
+
+def _normalize_iso2(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip().upper()
+    return cleaned if ISO2_RE.match(cleaned) else None
+
+
+def _is_public_ip(value: str | None) -> bool:
+    if not value:
+        return False
+    try:
+        ip_obj = ipaddress.ip_address(value.strip())
+        return bool(ip_obj.is_global)
+    except ValueError:
+        return False
+
+
+def _truncate_utf8_bytes(text: str, max_bytes: int) -> tuple[str, bool]:
+    encoded = text.encode("utf-8", errors="replace")
+    if len(encoded) <= max_bytes:
+        return text, False
+    sliced = encoded[:max_bytes].decode("utf-8", errors="ignore")
+    return sliced, True
 
 
 def _utcnow() -> datetime:
@@ -219,6 +248,7 @@ class ProxyPoolManager:
 
         # Bounded state structures
         self._proxies: dict[str, ProxyRecord] = {}
+        self._geoip_cache: OrderedDict[str, tuple[str | None, float]] = OrderedDict()
         self._proxy_auth: dict[str, tuple[str, str]] = {}
         self._quarantine: OrderedDict[str, datetime] = OrderedDict()
         self._sticky_sessions: OrderedDict[str, StickyBinding] = OrderedDict()
@@ -1762,6 +1792,13 @@ class ProxyPoolManager:
             latency_ms = max(1, int((time.perf_counter() - started) * 1000))
             exit_ip, detected_country = self._extract_exit_info(raw)
             anonymity = self._classify_anonymity(raw, exit_ip)
+            resolved_country = _normalize_iso2(candidate.country) or detected_country
+            if not resolved_country:
+                resolved_country = await self._lookup_ip_country(exit_ip or candidate.host)
+            supports_https = (
+                target_url.lower().startswith("https://")
+                or candidate.protocol in {"socks5", "https"}
+            )
             if candidate.username is not None and candidate.password is not None:
                 self._proxy_auth[candidate.id] = (candidate.username, candidate.password)
             return ProxyRecord(
@@ -1777,31 +1814,83 @@ class ProxyPoolManager:
                 source=candidate.source,
                 exit_ip=exit_ip,
                 anonymity=anonymity,
-                country=candidate.country or detected_country,
+                country=resolved_country,
                 has_auth=bool(candidate.username and candidate.password),
+                supports_https=supports_https,
             )
+
+    async def _lookup_ip_country(self, ip_or_host: str | None) -> str | None:
+        clean = (ip_or_host or "").strip()
+        if not _is_public_ip(clean):
+            return None
+        now_mono = time.monotonic()
+        cached = self._geoip_cache.get(clean)
+        if cached is not None and cached[1] > now_mono:
+            self._geoip_cache.move_to_end(clean)
+            return cached[0]
+
+        country: str | None = None
+        if self._session is not None and not self._session.closed:
+            geo_timeout = aiohttp.ClientTimeout(total=1.5)
+            try:
+                async with self._session.get(
+                    f"https://api.country.is/{clean}",
+                    timeout=geo_timeout,
+                    headers={"Accept": "application/json", "User-Agent": "IPcraze/1.0"},
+                ) as resp:
+                    if resp.status == 200:
+                        data = await resp.json(content_type=None)
+                        if isinstance(data, dict):
+                            country = _normalize_iso2(data.get("country"))
+            except Exception:
+                pass
+            if not country:
+                try:
+                    async with self._session.get(
+                        f"http://ip-api.com/json/{clean}?fields=status,countryCode",
+                        timeout=geo_timeout,
+                        headers={"Accept": "application/json", "User-Agent": "IPcraze/1.0"},
+                    ) as resp:
+                        if resp.status == 200:
+                            data = await resp.json(content_type=None)
+                            if isinstance(data, dict) and data.get("status") == "success":
+                                country = _normalize_iso2(data.get("countryCode"))
+                except Exception:
+                    pass
+
+        self._geoip_cache[clean] = (country, now_mono + GEOIP_CACHE_TTL_SEC)
+        self._geoip_cache.move_to_end(clean)
+        while len(self._geoip_cache) > GEOIP_CACHE_MAX_ENTRIES:
+            self._geoip_cache.popitem(last=False)
+        return country
 
     @staticmethod
     def _extract_exit_info(raw_body: str) -> tuple[str | None, str | None]:
-        snippet = raw_body.strip()[:384]
+        snippet = raw_body.strip()[:512]
         try:
             parsed = json.loads(snippet)
             if isinstance(parsed, dict):
-                ip_val = parsed.get("ip") or parsed.get("origin")
-                country_val = parsed.get("country") or parsed.get("country_code")
+                ip_val = parsed.get("ip") or parsed.get("origin") or parsed.get("query")
+                country_val = (
+                    parsed.get("country")
+                    or parsed.get("country_code")
+                    or parsed.get("countryCode")
+                    or parsed.get("cc")
+                    or parsed.get("loc")
+                )
                 exit_ip = (
                     ip_val.split(",")[0].strip() if isinstance(ip_val, str) and ip_val else None
                 )
-                country = (
-                    country_val.strip().upper()[:2]
-                    if isinstance(country_val, str) and len(country_val.strip()) == 2
-                    else None
-                )
+                country = _normalize_iso2(country_val)
                 return exit_ip, country
         except Exception:
             pass
         match = re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", snippet)
-        return (match.group(0) if match else None), None
+        loc_match = re.search(r"(?:^|\n)loc=([A-Z]{2})(?:\r?\n|$)", snippet, re.IGNORECASE)
+        return (
+            (match.group(0) if match else None),
+            (_normalize_iso2(loc_match.group(1)) if loc_match else None),
+        )
 
     async def replenish_pool(self) -> int:
         async with self._lock:
@@ -1901,10 +1990,12 @@ class ProxyPoolManager:
         session_id: str | None = None,
         anonymity: AnonymityLevel | None = None,
         country: str | None = None,
+        prefer_https: bool = False,
     ) -> LeaseResponse | None:
         self._purge_expired_sticky_sessions()
         clean_session = session_id.strip() if session_id and session_id.strip() else None
         clean_country = country.strip().upper() if country and country.strip() else None
+        use_https_pref = bool(prefer_https) and not protocols
 
         chosen: ProxyRecord | None = None
         if clean_session:
@@ -1917,12 +2008,13 @@ class ProxyPoolManager:
                     and (not exclude_ids or pinned.id not in exclude_ids)
                     and (not anonymity or pinned.anonymity == anonymity)
                     and (not clean_country or pinned.country == clean_country)
+                    and (not use_https_pref or pinned.supports_https is not False)
                 ):
                     chosen = pinned
                     self._sticky_sessions.move_to_end(clean_session)
 
         if chosen is None:
-            eligible = [
+            all_eligible = [
                 p
                 for p in self._proxies.values()
                 if (not protocols or p.protocol in protocols)
@@ -1930,10 +2022,24 @@ class ProxyPoolManager:
                 and (not anonymity or p.anonymity == anonymity)
                 and (not clean_country or p.country == clean_country)
             ]
-            if not eligible:
+            if not all_eligible:
                 self.trigger_background_replenish()
                 self._maybe_trigger_low_pool_alert("Lease pool empty")
                 return None
+
+            eligible = all_eligible
+            if use_https_pref:
+                https_primary = [p for p in all_eligible if p.protocol in {"socks5", "https"}]
+                if https_primary:
+                    eligible = https_primary
+                else:
+                    https_confirmed = [p for p in all_eligible if p.supports_https is True]
+                    if https_confirmed:
+                        eligible = https_confirmed
+                    else:
+                        not_broken = [p for p in all_eligible if p.supports_https is not False]
+                        if not_broken:
+                            eligible = not_broken
 
             now_dt = _utcnow()
             weights: list[float] = []
@@ -1973,6 +2079,7 @@ class ProxyPoolManager:
             exit_ip=chosen.exit_ip,
             anonymity=chosen.anonymity,
             country=chosen.country,
+            supports_https=chosen.supports_https,
             session_id=clean_session,
             remaining_healthy=len(self._proxies),
         )
@@ -2104,9 +2211,49 @@ class ProxyPoolManager:
         if tenant_id and tenant_id in self._tenants_by_id:
             self._tenants_by_id[tenant_id].record.relay_count += 1
 
+        is_https_target = req.target_url.strip().lower().startswith("https://")
+        wants_full_body = bool(req.include_body) or req.max_body_bytes is not None
+        effective_max_body_bytes = min(
+            MAX_RELAY_RESPONSE_BODY_BYTES,
+            max(1, req.max_body_bytes if req.max_body_bytes is not None else MAX_RELAY_RESPONSE_BODY_BYTES),
+        )
+        read_limit = (effective_max_body_bytes + 1) if wants_full_body else 16384
+        retry_status_set = {
+            int(code) for code in (req.retry_on_status or [])[:20] if 100 <= int(code) <= 599
+        }
+
         tried: set[str] = set()
         evicted_list: list[str] = []
         last_error: str = "No healthy proxies available"
+        last_retryable_response: RelayResponse | None = None
+
+        def _build_response(
+            status_code: int,
+            resp_headers: dict[str, str],
+            raw_bytes: bytes,
+            lease_id: str,
+            latency_ms: int,
+            attempt: int,
+        ) -> RelayResponse:
+            decoded_text = raw_bytes.decode("utf-8", errors="replace")
+            full_body: str | None = None
+            body_truncated: bool | None = None
+            if wants_full_body:
+                full_body, body_truncated = _truncate_utf8_bytes(
+                    decoded_text, effective_max_body_bytes
+                )
+            return RelayResponse(
+                status_code=status_code,
+                proxy_id=lease_id,
+                proxy_url=lease_id,
+                latency_ms=latency_ms,
+                attempts=attempt,
+                evicted_proxies=list(evicted_list),
+                headers=resp_headers,
+                body_preview=decoded_text[:1500],
+                body=full_body,
+                body_truncated=body_truncated,
+            )
 
         for attempt in range(1, req.max_attempts + 1):
             lease = self.lease_proxy(
@@ -2115,6 +2262,7 @@ class ProxyPoolManager:
                 session_id=req.session_id,
                 anonymity=req.anonymity,
                 country=req.country,
+                prefer_https=is_https_target and not req.protocols,
             )
             if lease is None:
                 break
@@ -2136,23 +2284,9 @@ class ProxyPoolManager:
                                 ssl=False,
                                 allow_redirects=False,
                             ) as resp:
-                                raw = await resp.text(errors="ignore")
-                                latency_ms = max(1, int((time.perf_counter() - started) * 1000))
-                                self.successful_relays += 1
-                                if tenant_id and tenant_id in self._tenants_by_id:
-                                    state = self._tenants_by_id[tenant_id]
-                                    state.record.success_count += 1
-                                    self._persist_tenant(state)
-                                return RelayResponse(
-                                    status_code=resp.status,
-                                    proxy_id=lease.proxy_id,
-                                    proxy_url=lease.proxy_id,
-                                    latency_ms=latency_ms,
-                                    attempts=attempt,
-                                    evicted_proxies=evicted_list,
-                                    headers=dict(list(resp.headers.items())[:12]),
-                                    body_preview=raw[:1500],
-                                )
+                                raw_bytes = await resp.content.read(read_limit)
+                                resp_status = resp.status
+                                resp_headers = dict(list(resp.headers.items())[:24])
                     finally:
                         await connector.close()
                 else:
@@ -2171,27 +2305,43 @@ class ProxyPoolManager:
                         ssl=False,
                         allow_redirects=False,
                     ) as resp:
-                        raw = await resp.text(errors="ignore")
-                        latency_ms = max(1, int((time.perf_counter() - started) * 1000))
-                        self.successful_relays += 1
-                        if tenant_id and tenant_id in self._tenants_by_id:
-                            state = self._tenants_by_id[tenant_id]
-                            state.record.success_count += 1
-                            self._persist_tenant(state)
-                        return RelayResponse(
-                            status_code=resp.status,
-                            proxy_id=lease.proxy_id,
-                            proxy_url=lease.proxy_id,
-                            latency_ms=latency_ms,
-                            attempts=attempt,
-                            evicted_proxies=evicted_list,
-                            headers=dict(list(resp.headers.items())[:12]),
-                            body_preview=raw[:1500],
-                        )
+                        raw_bytes = await resp.content.read(read_limit)
+                        resp_status = resp.status
+                        resp_headers = dict(list(resp.headers.items())[:24])
+
+                latency_ms = max(1, int((time.perf_counter() - started) * 1000))
+                if is_https_target and lease.proxy_id in self._proxies:
+                    self._proxies[lease.proxy_id].supports_https = True
+
+                # Rotate without evicting when upstream returns a caller-configured retry status
+                if resp_status in retry_status_set and attempt < req.max_attempts:
+                    last_retryable_response = _build_response(
+                        resp_status, resp_headers, raw_bytes, lease.proxy_id, latency_ms, attempt
+                    )
+                    self._record_event(
+                        "relay",
+                        f"Rotating after HTTP {resp_status} via {lease.proxy_id}",
+                        f"attempt={attempt}/{req.max_attempts}",
+                    )
+                    continue
+
+                self.successful_relays += 1
+                if tenant_id and tenant_id in self._tenants_by_id:
+                    state = self._tenants_by_id[tenant_id]
+                    state.record.success_count += 1
+                    self._persist_tenant(state)
+                return _build_response(
+                    resp_status, resp_headers, raw_bytes, lease.proxy_id, latency_ms, attempt
+                )
             except Exception as exc:
                 last_error = f"{type(exc).__name__}: {exc}"
+                if is_https_target and lease.protocol == "http" and lease.proxy_id in self._proxies:
+                    self._proxies[lease.proxy_id].supports_https = False
                 self.evict_proxy(lease.proxy_id, reason=f"relay_failed:{type(exc).__name__}")
                 evicted_list.append(lease.proxy_id)
+
+        if last_retryable_response is not None:
+            return last_retryable_response
 
         raise RuntimeError(last_error)
 

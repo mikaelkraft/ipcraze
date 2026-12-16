@@ -44,6 +44,7 @@ export interface ProxyRecord {
   anonymity: AnonymityLevel;
   country: string | null;
   has_auth: boolean;
+  supports_https?: boolean;
   is_preview?: boolean;
 }
 
@@ -290,6 +291,7 @@ export interface LeaseResponse {
   exit_ip: string | null;
   anonymity: AnonymityLevel;
   country: string | null;
+  supports_https?: boolean;
   session_id: string | null;
   remaining_healthy: number;
 }
@@ -327,6 +329,8 @@ export interface RelayResponse {
   evicted_proxies: string[];
   headers: Record<string, string>;
   body_preview: string;
+  body?: string;
+  body_truncated?: boolean;
 }
 
 export interface AlertTestResponse {

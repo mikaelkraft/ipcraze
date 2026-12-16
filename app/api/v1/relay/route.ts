@@ -39,6 +39,9 @@ export async function POST(req: NextRequest) {
     session_id?: string | null;
     anonymity?: AnonymityLevel | null;
     country?: string | null;
+    include_body?: boolean;
+    max_body_bytes?: number;
+    retry_on_status?: number[];
   } | null;
 
   if (!body || typeof body.target_url !== 'string' || !body.target_url.trim()) {
@@ -58,6 +61,9 @@ export async function POST(req: NextRequest) {
         session_id: body.session_id,
         anonymity: body.anonymity,
         country: body.country,
+        include_body: body.include_body,
+        max_body_bytes: body.max_body_bytes,
+        retry_on_status: body.retry_on_status,
       },
       principal.tenantId
     );

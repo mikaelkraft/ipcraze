@@ -70,14 +70,15 @@ Environment variables (server-side only, never hardcode keys or expose to browse
 
 REST API Contract (send header "Authorization: Bearer $IPCRAZE_API_KEY"):
 1. POST $IPCRAZE_API_BASE/relay
-   - Purpose: Single-call rotating failover HTTP fetch (auto-retries and quarantines dead proxies).
-   - Request JSON: { "target_url": string, "method"?: "GET"|"POST"|"HEAD", "headers"?: Record<string,string>, "body"?: string, "max_attempts"?: 1..5, "timeout_sec"?: 1..15, "protocols"?: ("http"|"https"|"socks4"|"socks5")[], "anonymity"?: "elite"|"anonymous"|"transparent", "country"?: "US"|"DE"|..., "session_id"?: string }
-   - Response 200 JSON: { "status_code": number, "proxy_id": string, "proxy_url": string, "latency_ms": number, "attempts": number, "evicted_proxies": string[], "headers": Record<string,string>, "body_preview": string }
+   - Purpose: Single-call rotating failover HTTP/HTTPS fetch (auto-decodes chunked & gzip/deflate/br bodies, prioritizes socks5/https proxies for https:// targets, auto-retries and quarantines dead proxies).
+   - Request JSON: { "target_url": string, "method"?: "GET"|"POST"|"HEAD", "headers"?: Record<string,string>, "body"?: string, "max_attempts"?: 1..5, "timeout_sec"?: 1..15, "protocols"?: ("http"|"https"|"socks4"|"socks5")[], "anonymity"?: "elite"|"anonymous"|"transparent", "country"?: "US"|"DE"|..., "session_id"?: string, "include_body"?: boolean, "max_body_bytes"?: 1..131072, "retry_on_status"?: number[] }
+   - Response 200 JSON: { "status_code": number, "proxy_id": string, "proxy_url": string, "latency_ms": number, "attempts": number, "evicted_proxies": string[], "headers": Record<string,string>, "body_preview": string, "body"?: string, "body_truncated"?: boolean }
+   - Notes: Pass "include_body": true (optionally with "max_body_bytes", capped at 131072 / 128 KB) when parsing full JSON API responses. Pass "retry_on_status": [403, 429, 502, 503] to rotate to a fresh proxy on WAF/rate-limit codes without evicting healthy proxies.
 
 2. POST $IPCRAZE_API_BASE/proxies/lease
    - Purpose: Lease a latency-weighted proxy URL for direct HTTP/SOCKS client use.
-   - Request JSON: { "protocols"?: string[], "anonymity"?: string, "country"?: string, "session_id"?: string }
-   - Response 200 JSON: { "proxy_id": string, "proxy_url": string, "protocol": string, "host": string, "port": number, "latency_ms": number, "exit_ip": string|null, "anonymity": string, "country": string|null, "session_id": string|null, "remaining_healthy": number }
+   - Request JSON: { "protocols"?: string[], "anonymity"?: string, "country"?: string, "session_id"?: string, "prefer_https"?: boolean }
+   - Response 200 JSON: { "proxy_id": string, "proxy_url": string, "protocol": string, "host": string, "port": number, "latency_ms": number, "exit_ip": string|null, "anonymity": string, "country": string|null, "supports_https"?: boolean, "session_id": string|null, "remaining_healthy": number }
 
 3. POST $IPCRAZE_API_BASE/proxies/evict
    - Purpose: Immediately quarantine a dead/blocked proxy and trigger replenishment.
@@ -108,6 +109,9 @@ export async function ipcrazeRelay(
     sessionId?: string;
     country?: string;
     maxAttempts?: number;
+    includeBody?: boolean;
+    maxBodyBytes?: number;
+    retryOnStatus?: number[];
   }
 ) {
   const res = await fetch(\`\${IPCRAZE_API_BASE}/relay\`, {
@@ -124,6 +128,9 @@ export async function ipcrazeRelay(
       session_id: options?.sessionId,
       country: options?.country,
       max_attempts: options?.maxAttempts ?? 3,
+      include_body: options?.includeBody ?? true,
+      max_body_bytes: options?.maxBodyBytes,
+      retry_on_status: options?.retryOnStatus ?? [403, 429, 502, 503],
     }),
   });
   if (res.status === 429) {
@@ -134,7 +141,11 @@ export async function ipcrazeRelay(
   return res.json();
 }
 
-export async function ipcrazeLease(filters?: { country?: string; sessionId?: string }) {
+export async function ipcrazeLease(filters?: {
+  country?: string;
+  sessionId?: string;
+  preferHttps?: boolean;
+}) {
   const res = await fetch(\`\${IPCRAZE_API_BASE}/proxies/lease\`, {
     method: "POST",
     headers: {
@@ -144,6 +155,7 @@ export async function ipcrazeLease(filters?: { country?: string; sessionId?: str
     body: JSON.stringify({
       country: filters?.country,
       session_id: filters?.sessionId,
+      prefer_https: filters?.preferHttps ?? true,
     }),
   });
   if (!res.ok) throw new Error(\`Lease failed (HTTP \${res.status})\`);
@@ -164,6 +176,8 @@ relay = requests.post(
         "target_url": "https://api.ipify.org?format=json",
         "method": "GET",
         "max_attempts": 3,
+        "include_body": True,
+        "retry_on_status": [403, 429, 502, 503],
     },
     timeout=20,
 )
@@ -194,6 +208,8 @@ async def fetch_via_ipcraze(target_url: str, session_id: str | None = None) -> d
                 "target_url": target_url,
                 "session_id": session_id,
                 "max_attempts": 3,
+                "include_body": True,
+                "retry_on_status": [403, 429, 502, 503],
             },
         )
         resp.raise_for_status()
@@ -205,11 +221,11 @@ export IPCRAZE_API_KEY="ipc_your_issued_scoped_key"
 # 1. Verify key auth & healthy pool count
 curl -s -H "Authorization: Bearer $IPCRAZE_API_KEY" "$IPCRAZE_API_BASE/pool"
 
-# 2. Rotating relay request with automatic failover
+# 2. Rotating relay request with full decoded JSON body & WAF status rotation
 curl -s -X POST "$IPCRAZE_API_BASE/relay" \\
   -H "Authorization: Bearer $IPCRAZE_API_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"target_url":"https://api.ipify.org?format=json","max_attempts":3}'
+  -d '{"target_url":"https://api.ipify.org?format=json","max_attempts":3,"include_body":true,"retry_on_status":[403,429,502,503]}'
 
 # 3. Lease a single proxy URL (with optional sticky session)
 curl -s -X POST "$IPCRAZE_API_BASE/proxies/lease" \\
@@ -248,27 +264,31 @@ curl -s -X POST "$IPCRAZE_API_BASE/proxies/evict" \\
       path: '/relay',
       auth: 'Bearer Key',
       summary:
-        'Single-call rotating failover HTTP fetch. Automatically picks a healthy proxy, retries up to max_attempts, and quarantines failed proxies.',
+        'Single-call rotating failover HTTP/HTTPS fetch. Automatically decodes chunked & gzip/deflate/br bodies, prefers socks5/https proxies for https:// targets, rotates on optional retry_on_status codes without evicting healthy proxies, and supports untruncated bodies via include_body (up to 128 KB).',
       request: `{
   "target_url": "https://api.ipify.org?format=json",
   "method": "GET",
   "headers": { "Accept": "application/json" },
   "max_attempts": 3,
   "timeout_sec": 6,
-  "protocols": ["http", "https", "socks5"],
+  "include_body": true,
+  "max_body_bytes": 131072,
+  "retry_on_status": [403, 429, 502, 503],
   "anonymity": "elite",
   "country": "US",
   "session_id": "sticky-worker-1"
 }`,
       response: `{
   "status_code": 200,
-  "proxy_id": "http://203.0.113.10:8080",
-  "proxy_url": "http://203.0.113.10:8080",
+  "proxy_id": "socks5://203.0.113.10:1080",
+  "proxy_url": "socks5://203.0.113.10:1080",
   "latency_ms": 412,
   "attempts": 1,
   "evicted_proxies": [],
   "headers": { "content-type": "application/json" },
-  "body_preview": "{\\"ip\\":\\"203.0.113.10\\"}"
+  "body_preview": "{\\"ip\\":\\"203.0.113.10\\"}",
+  "body": "{\\"ip\\":\\"203.0.113.10\\"}",
+  "body_truncated": false
 }`,
     },
     {
@@ -276,9 +296,9 @@ curl -s -X POST "$IPCRAZE_API_BASE/proxies/evict" \\
       path: '/proxies/lease',
       auth: 'Bearer Key',
       summary:
-        'Leases one latency-weighted proxy URL from the active pool. Pass session_id to pin a sticky exit IP for the session TTL.',
+        'Leases one latency-weighted proxy URL from the active pool. Pass session_id to pin a sticky exit IP or prefer_https: true to prioritize socks5/https tunnels.',
       request: `{
-  "protocols": ["http", "socks5"],
+  "prefer_https": true,
   "anonymity": "elite",
   "country": "DE",
   "session_id": "checkout-session-7"
@@ -293,6 +313,7 @@ curl -s -X POST "$IPCRAZE_API_BASE/proxies/evict" \\
   "exit_ip": "198.51.100.42",
   "anonymity": "elite",
   "country": "DE",
+  "supports_https": true,
   "session_id": "checkout-session-7",
   "remaining_healthy": 47
 }`,

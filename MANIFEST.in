@@ -30,7 +30,6 @@ exclude postcss.config.mjs
 exclude eslint.config.mjs
 exclude metadata.json
 exclude render.yaml
-exclude wrangler.jsonc
 exclude neon.ts
 exclude hello.ts
 global-exclude __pycache__ *.py[cod] .DS_Store *.db *.db-wal *.db-shm

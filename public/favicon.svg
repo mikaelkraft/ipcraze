@@ -1,6 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="7" fill="#0F172A"/>
-  <rect x="1.5" y="1.5" width="29" height="29" rx="5.5" stroke="#F05E0C" stroke-opacity="0.35" stroke-width="1"/>
-  <path d="M9.5 8.5H23L14.2 16.2H22.5L9 24.5L17.4 16.6H9.5L15.8 11.2H9.5V8.5Z" fill="#F05E0C"/>
-  <circle cx="23.5" cy="23.5" r="2.2" fill="#FB923C"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="none">
+  <defs>
+    <linearGradient id="ipc-bg" x1="2" y1="2" x2="30" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff7a24" />
+      <stop offset="52%" stop-color="#f05e0c" />
+      <stop offset="100%" stop-color="#c2410c" />
+    </linearGradient>
+    <linearGradient id="ipc-shine" x1="16" y1="0" x2="16" y2="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+  <!-- Vibrant full-bleed orange rounded badge that pops on both dark and light browser tabs -->
+  <rect width="32" height="32" rx="7.5" fill="url(#ipc-bg)" />
+  <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="6.75" stroke="#ffffff" stroke-opacity="0.24" stroke-width="1.2" />
+  <rect x="1" y="1" width="30" height="15" rx="6.5" fill="url(#ipc-shine)" />
+  <!-- Ultra-bold high-contrast white kinetic Z/lightning bolt sized for 16px & 32px tab clarity -->
+  <path
+    d="M7 6.5 H25.2 L16.2 15.2 H25.0 L6.8 26.2 L15.5 17.5 H7.0 L13.8 11.2 H7.0 Z"
+    fill="#ffffff"
+  />
+  <!-- High-contrast relay node dot -->
+  <circle cx="24.2" cy="24.2" r="2.9" fill="#0f172a" fill-opacity="0.28" />
+  <circle cx="24.0" cy="24.0" r="2.4" fill="#fef08a" />
 </svg>

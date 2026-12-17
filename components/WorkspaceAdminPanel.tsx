@@ -17,7 +17,7 @@ import {
   ShieldCheck,
   Table2,
   Upload,
-} from 'lucide-react';
+} from './UiIcons';
 import type {
   CsvLedgerRow,
   PaymentProvider,

@@ -11,7 +11,7 @@ import {
   Play,
   RefreshCw,
   ShieldCheck,
-} from 'lucide-react';
+} from './UiIcons';
 
 interface ExternalApiPlugCardProps {
   apiBaseUrl: string;

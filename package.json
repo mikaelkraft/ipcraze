@@ -22,6 +22,7 @@
     "@neon/functions": "^0.11.0",
     "@neon/realtime": "^0.2.3",
     "@neondatabase/serverless": "^1.2.2",
+    "@phosphor-icons/react": "^2.1.10",
     "clsx": "^2.1.1",
     "lucide-react": "^0.553.0",
     "motion": "^12.23.24",

@@ -15,7 +15,7 @@ import {
   Terminal,
   Trash2,
   Zap,
-} from 'lucide-react';
+} from './UiIcons';
 import type {
   EchoMode,
   PoolSnapshot,

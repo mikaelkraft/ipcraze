@@ -11,7 +11,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Trash2,
-} from 'lucide-react';
+} from './UiIcons';
 import type { ApiKeyCreateResponse, ApiKeyListResponse } from '@/lib/proxy-pool-types';
 
 interface ApiKeysManagerCardProps {

@@ -14,7 +14,7 @@ import {
   Server,
   ShieldCheck,
   Terminal,
-} from 'lucide-react';
+} from './UiIcons';
 import type { PoolSnapshot } from '@/lib/proxy-pool-types';
 
 interface ApiDocsViewProps {

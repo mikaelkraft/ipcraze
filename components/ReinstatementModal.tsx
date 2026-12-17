@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowRight,
   Check,
   Copy,
   KeyRound,
@@ -11,7 +12,7 @@ import {
   ShieldCheck,
   UserCheck,
   X,
-} from 'lucide-react';
+} from './UiIcons';
 import type {
   ReinstatementRequestResponse,
   TenantCreateResponse,
@@ -810,8 +811,9 @@ export default function ReinstatementModal({
                   <div className="text-xs font-semibold text-emerald-900 dark:text-emerald-300">
                     {completeResult.previous_user_id ? (
                       <>
-                        User ID Regenerated (<span className="font-mono">{completeResult.previous_user_id}</span> →{' '}
-                        <span className="font-mono">{completeResult.tenant.user_id}</span>) & Key Rotated
+                        User ID Regenerated (<span className="font-mono">{completeResult.previous_user_id}</span>{' '}
+                        <ArrowRight className="inline h-3.5 w-3.5 align-text-bottom" />{' '}
+                        <span className="font-mono">{completeResult.tenant.user_id}</span>) &amp; Key Rotated
                       </>
                     ) : (
                       <>

@@ -12,6 +12,7 @@ import {
   Github,
   KeyRound,
   Link2,
+  LogOut,
   MapPin,
   Menu,
   Moon,
@@ -23,7 +24,7 @@ import {
   Type,
   Users,
   X,
-} from 'lucide-react';
+} from './UiIcons';
 import type {
   AlertTestResponse,
   EchoMode,
@@ -317,6 +318,11 @@ export default function ControlPlaneShell({
       // Ignore
     }
   }, []);
+
+  const handleLogout = useCallback(() => {
+    handleApiKeyChange('');
+    setMenuOpen(false);
+  }, [handleApiKeyChange]);
 
   const handleChangeApiBaseUrl = useCallback((nextUrl: string) => {
     const clean = nextUrl.trim().replace(/\/+$/, '') || DEFAULT_API_BASE;
@@ -663,8 +669,21 @@ export default function ControlPlaneShell({
               title="Manage API keys & tenant access"
             >
               <KeyRound className="h-3.5 w-3.5" />
-              <span>{apiKey ? 'Key Active' : 'Unlock'}</span>
+              <span>{apiKey ? (viewerRole === 'admin' ? 'Admin' : 'Key Active') : 'Unlock'}</span>
             </Link>
+
+            {apiKey && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Log out and clear active API key from this browser"
+                aria-label="Log out"
+                className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-rose-200/80 bg-rose-50/80 px-2.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 dark:border-rose-900/70 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-950/80"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">Logout</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -768,6 +787,16 @@ export default function ControlPlaneShell({
                     <KeyRound className="h-3.5 w-3.5 text-[#f05e0c]" />
                     {apiKey ? 'View Active Key & API Link' : 'Unlock Admin / Get Key'}
                   </Link>
+                  {apiKey && (
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900/70 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-950/80"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      Log Out
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

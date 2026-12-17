@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Bell, Check, Eye, EyeOff, Plus, RotateCcw, Send, ShieldCheck, Trash2 } from 'lucide-react';
+import { Bell, Check, Eye, EyeOff, Plus, RotateCcw, Send, ShieldCheck, Trash2 } from './UiIcons';
 import type {
   AlertTestResponse,
   EchoMode,

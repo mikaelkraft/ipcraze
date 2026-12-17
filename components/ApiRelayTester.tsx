@@ -12,7 +12,7 @@ import {
   ShieldAlert,
   Terminal,
   Zap,
-} from 'lucide-react';
+} from './UiIcons';
 import type {
   AnonymityLevel,
   LeaseResponse,

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { FileText, Lock, Scale, ShieldAlert, X } from 'lucide-react';
+import { FileText, Lock, Scale, ShieldAlert, X } from './UiIcons';
 
 export type LegalTab = 'terms' | 'privacy' | 'disclaimer';
 

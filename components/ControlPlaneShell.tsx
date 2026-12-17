@@ -204,6 +204,24 @@ export default function ControlPlaneShell({
   const [initialReinstateToken, setInitialReinstateToken] = useState<string | null>(null);
   const [initialPaymentReturn, setInitialPaymentReturn] = useState<PaymentReturnInfo | null>(null);
 
+  // Always start every page visit & route transition cleanly at the top (Hero Globe)
+  useEffect(() => {
+    try {
+      if ('scrollRestoration' in window.history) {
+        window.history.scrollRestoration = 'manual';
+      }
+      if (!window.location.hash) {
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+        const raf = window.requestAnimationFrame(() => {
+          window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+        });
+        return () => window.cancelAnimationFrame(raf);
+      }
+    } catch {
+      // Ignore in restricted environments
+    }
+  }, [pathname]);
+
   // Hydrate persisted client preferences & URL deep links (reinstatement / payment return)
   useEffect(() => {
     let active = true;
@@ -1042,13 +1060,13 @@ export default function ControlPlaneShell({
         <AdSlot placement="bottom" config={config} viewerRole={viewerRole} />
       </main>
 
-      {/* Minimal Footer with Real Page Links */}
+      {/* Minimal Footer with Real Page Links (balanced across all font scales) */}
       <footer className="relative z-10 border-t border-slate-200/70 bg-white/50 py-4 text-xs text-slate-600 backdrop-blur-md dark:border-sky-400/15 dark:bg-[#050b14]/50 dark:text-slate-400">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex items-center gap-2">
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 font-brand font-bold text-slate-800 hover:text-[#f05e0c] dark:text-slate-200 dark:hover:text-orange-400 transition-colors"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-brand font-bold text-slate-800 hover:text-[#f05e0c] dark:text-slate-200 dark:hover:text-orange-400 transition-colors"
               aria-label="IPcraze Home"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1056,19 +1074,26 @@ export default function ControlPlaneShell({
                 src="/favicon.svg?v=2"
                 alt=""
                 aria-hidden="true"
-                className="h-5 w-5 rounded-md shadow-xs"
+                className="h-5 w-5 shrink-0 rounded-md shadow-xs"
               />
               <span>IPcraze</span>
             </Link>
-            <span>&copy; {new Date().getFullYear()}</span>
-            <span>·</span>
-            <span>Rotating Proxy Pool &amp; Control Plane</span>
+            <span className="shrink-0 whitespace-nowrap">&copy;&nbsp;{new Date().getFullYear()}</span>
+            <span aria-hidden="true" className="hidden sm:inline shrink-0 text-slate-400">
+              ·
+            </span>
+            <span className="min-w-0 leading-snug text-slate-500 dark:text-slate-400">
+              Rotating Proxy Pool &amp; Control Plane
+            </span>
           </div>
-          <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-4">
+          <nav
+            aria-label="Footer navigation"
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 shrink-0"
+          >
             <Link
               href="/docs"
               aria-current={activeTab === 'docs' ? 'page' : undefined}
-              className={`transition-colors hover:text-slate-900 dark:hover:text-slate-100 ${
+              className={`whitespace-nowrap transition-colors hover:text-slate-900 dark:hover:text-slate-100 ${
                 activeTab === 'docs' ? 'font-semibold text-[#f05e0c] dark:text-orange-400' : ''
               }`}
             >
@@ -1077,7 +1102,7 @@ export default function ControlPlaneShell({
             <Link
               href="/terms"
               aria-current={activeTab === 'terms' ? 'page' : undefined}
-              className={`transition-colors hover:text-slate-900 dark:hover:text-slate-100 ${
+              className={`whitespace-nowrap transition-colors hover:text-slate-900 dark:hover:text-slate-100 ${
                 activeTab === 'terms' ? 'font-semibold text-[#f05e0c] dark:text-orange-400' : ''
               }`}
             >
@@ -1086,7 +1111,7 @@ export default function ControlPlaneShell({
             <Link
               href="/privacy"
               aria-current={activeTab === 'privacy' ? 'page' : undefined}
-              className={`transition-colors hover:text-slate-900 dark:hover:text-slate-100 ${
+              className={`whitespace-nowrap transition-colors hover:text-slate-900 dark:hover:text-slate-100 ${
                 activeTab === 'privacy' ? 'font-semibold text-[#f05e0c] dark:text-orange-400' : ''
               }`}
             >
@@ -1095,7 +1120,7 @@ export default function ControlPlaneShell({
             <Link
               href="/disclaimer"
               aria-current={activeTab === 'disclaimer' ? 'page' : undefined}
-              className={`transition-colors hover:text-slate-900 dark:hover:text-slate-100 ${
+              className={`whitespace-nowrap transition-colors hover:text-slate-900 dark:hover:text-slate-100 ${
                 activeTab === 'disclaimer' ? 'font-semibold text-[#f05e0c] dark:text-orange-400' : ''
               }`}
             >
@@ -1105,9 +1130,9 @@ export default function ControlPlaneShell({
               href="https://github.com/mikaelkraft/ipcraze"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 font-medium hover:text-slate-900 dark:hover:text-slate-100"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-medium hover:text-slate-900 dark:hover:text-slate-100"
             >
-              <Github className="h-3.5 w-3.5" />
+              <Github className="h-3.5 w-3.5 shrink-0" />
               GitHub
             </a>
           </nav>

@@ -6,6 +6,7 @@ import path from 'node:path';
 import tls from 'node:tls';
 import zlib from 'node:zlib';
 import type {
+  AdsProvider,
   AlertTestResponse,
   AnonymityLevel,
   ApiKeyCreateResponse,
@@ -92,6 +93,32 @@ interface CandidateProxy {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const VALID_PROVIDERS: PaymentProvider[] = ['stripe', 'paypal', 'flutterwave'];
+const VALID_ADS_PROVIDERS: AdsProvider[] = ['none', 'adsense', 'custom'];
+
+function sanitizeAdsenseClient(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.trim();
+  return /^ca-pub-\d{8,24}$/i.test(cleaned) ? cleaned : '';
+}
+
+function sanitizeAdSlot(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.trim();
+  return /^[a-zA-Z0-9_-]{1,32}$/.test(cleaned) ? cleaned : '';
+}
+
+function sanitizeSafeHttpsUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.trim();
+  if (!cleaned) return '';
+  try {
+    const u = new URL(cleaned);
+    if (u.protocol === 'https:') return u.toString();
+  } catch {
+    // Reject invalid or non-https URLs
+  }
+  return '';
+}
 const MAX_PENDING_CHECKOUTS = 500;
 const MAX_PENDING_EMAILS = 200;
 export const MAX_USER_API_KEYS = 5;
@@ -1198,6 +1225,65 @@ class ProxyPoolEngine {
   private teamCurrency = (process.env.TEAM_CURRENCY || 'USD').trim().toUpperCase().slice(0, 3) || 'USD';
   private planGraceDays = Math.min(30, Math.max(0, Math.round(Number(process.env.PLAN_GRACE_DAYS || 3))));
   private enabledPaymentProviders: PaymentProvider[] = parseEnvPaymentProviders();
+  private adsEnabled =
+    process.env.ADS_ENABLED === 'true' || process.env.NEXT_PUBLIC_ADS_ENABLED === 'true';
+  private adsProvider: AdsProvider = VALID_ADS_PROVIDERS.includes(
+    (process.env.ADS_PROVIDER || process.env.NEXT_PUBLIC_ADS_PROVIDER || '') as AdsProvider
+  )
+    ? ((process.env.ADS_PROVIDER || process.env.NEXT_PUBLIC_ADS_PROVIDER) as AdsProvider)
+    : sanitizeAdsenseClient(
+          process.env.ADSENSE_CLIENT || process.env.NEXT_PUBLIC_ADSENSE_CLIENT || ''
+        )
+      ? 'adsense'
+      : sanitizeSafeHttpsUrl(
+            process.env.CUSTOM_AD_URL || process.env.NEXT_PUBLIC_SPONSOR_URL || ''
+          )
+        ? 'custom'
+        : 'none';
+  private adsHideForPaidTenants = process.env.ADS_HIDE_FOR_PAID_TENANTS !== 'false';
+  private adsenseClient = sanitizeAdsenseClient(
+    process.env.ADSENSE_CLIENT || process.env.NEXT_PUBLIC_ADSENSE_CLIENT || ''
+  );
+  private adsenseSlotTop = sanitizeAdSlot(
+    process.env.ADSENSE_SLOT_TOP || process.env.NEXT_PUBLIC_ADSENSE_SLOT_TOP || ''
+  );
+  private adsenseSlotBottom = sanitizeAdSlot(
+    process.env.ADSENSE_SLOT_BOTTOM || process.env.NEXT_PUBLIC_ADSENSE_SLOT_BOTTOM || ''
+  );
+  private customAdBadge = (
+    process.env.CUSTOM_AD_BADGE ||
+    process.env.NEXT_PUBLIC_SPONSOR_BADGE ||
+    'Sponsored'
+  )
+    .trim()
+    .slice(0, 24);
+  private customAdTitle = (
+    process.env.CUSTOM_AD_TITLE ||
+    process.env.NEXT_PUBLIC_SPONSOR_TITLE ||
+    ''
+  )
+    .trim()
+    .slice(0, 90);
+  private customAdDescription = (
+    process.env.CUSTOM_AD_DESCRIPTION ||
+    process.env.NEXT_PUBLIC_SPONSOR_DESCRIPTION ||
+    ''
+  )
+    .trim()
+    .slice(0, 200);
+  private customAdCta = (
+    process.env.CUSTOM_AD_CTA ||
+    process.env.NEXT_PUBLIC_SPONSOR_CTA ||
+    'Learn More'
+  )
+    .trim()
+    .slice(0, 32);
+  private customAdUrl = sanitizeSafeHttpsUrl(
+    process.env.CUSTOM_AD_URL || process.env.NEXT_PUBLIC_SPONSOR_URL || ''
+  );
+  private customAdImageUrl = sanitizeSafeHttpsUrl(
+    process.env.CUSTOM_AD_IMAGE_URL || process.env.NEXT_PUBLIC_SPONSOR_IMAGE_URL || ''
+  );
 
   private pendingCheckouts = new Map<string, PendingCheckoutIntent>();
   private processedPaymentRefs = new Set<string>();
@@ -1400,6 +1486,40 @@ class ProxyPoolEngine {
           );
           this.enabledPaymentProviders = Array.from(new Set(filtered));
         }
+        if (typeof c.adsEnabled === 'boolean') this.adsEnabled = c.adsEnabled;
+        if (VALID_ADS_PROVIDERS.includes(c.adsProvider as AdsProvider)) {
+          this.adsProvider = c.adsProvider as AdsProvider;
+        }
+        if (typeof c.adsHideForPaidTenants === 'boolean') {
+          this.adsHideForPaidTenants = c.adsHideForPaidTenants;
+        }
+        if (typeof c.adsenseClient === 'string') {
+          this.adsenseClient = sanitizeAdsenseClient(c.adsenseClient);
+        }
+        if (typeof c.adsenseSlotTop === 'string') {
+          this.adsenseSlotTop = sanitizeAdSlot(c.adsenseSlotTop);
+        }
+        if (typeof c.adsenseSlotBottom === 'string') {
+          this.adsenseSlotBottom = sanitizeAdSlot(c.adsenseSlotBottom);
+        }
+        if (typeof c.customAdBadge === 'string') {
+          this.customAdBadge = c.customAdBadge.trim().slice(0, 24) || 'Sponsored';
+        }
+        if (typeof c.customAdTitle === 'string') {
+          this.customAdTitle = c.customAdTitle.trim().slice(0, 90);
+        }
+        if (typeof c.customAdDescription === 'string') {
+          this.customAdDescription = c.customAdDescription.trim().slice(0, 200);
+        }
+        if (typeof c.customAdCta === 'string') {
+          this.customAdCta = c.customAdCta.trim().slice(0, 32) || 'Learn More';
+        }
+        if (typeof c.customAdUrl === 'string') {
+          this.customAdUrl = sanitizeSafeHttpsUrl(c.customAdUrl);
+        }
+        if (typeof c.customAdImageUrl === 'string') {
+          this.customAdImageUrl = sanitizeSafeHttpsUrl(c.customAdImageUrl);
+        }
       }
       if (parsed.manualSources) {
         for (const [k, vals] of Object.entries(parsed.manualSources)) {
@@ -1519,6 +1639,18 @@ class ProxyPoolEngine {
         teamCurrency: this.teamCurrency,
         planGraceDays: this.planGraceDays,
         enabledPaymentProviders: this.enabledPaymentProviders,
+        adsEnabled: this.adsEnabled,
+        adsProvider: this.adsProvider,
+        adsHideForPaidTenants: this.adsHideForPaidTenants,
+        adsenseClient: this.adsenseClient,
+        adsenseSlotTop: this.adsenseSlotTop,
+        adsenseSlotBottom: this.adsenseSlotBottom,
+        customAdBadge: this.customAdBadge,
+        customAdTitle: this.customAdTitle,
+        customAdDescription: this.customAdDescription,
+        customAdCta: this.customAdCta,
+        customAdUrl: this.customAdUrl,
+        customAdImageUrl: this.customAdImageUrl,
       },
       manualSources: Object.fromEntries(
         Array.from(this.manualSourceHistory.entries()).map(([k, s]) => [k, Array.from(s)])
@@ -3726,6 +3858,18 @@ class ProxyPoolEngine {
       plan_grace_days: this.planGraceDays,
       enabled_payment_providers: [...this.enabledPaymentProviders],
       provider_status: getPaymentProviderStatus(),
+      ads_enabled: this.adsEnabled,
+      ads_provider: this.adsProvider,
+      ads_hide_for_paid_tenants: this.adsHideForPaidTenants,
+      adsense_client: this.adsenseClient,
+      adsense_slot_top: this.adsenseSlotTop,
+      adsense_slot_bottom: this.adsenseSlotBottom,
+      custom_ad_badge: this.customAdBadge,
+      custom_ad_title: this.customAdTitle,
+      custom_ad_description: this.customAdDescription,
+      custom_ad_cta: this.customAdCta,
+      custom_ad_url: this.customAdUrl,
+      custom_ad_image_url: this.customAdImageUrl,
     };
   }
 
@@ -3836,6 +3980,42 @@ class ProxyPoolEngine {
           VALID_PROVIDERS.includes(p)
         );
         this.enabledPaymentProviders = Array.from(new Set(filtered));
+      }
+      if (typeof patch.ads_enabled === 'boolean') {
+        this.adsEnabled = patch.ads_enabled;
+      }
+      if (patch.ads_provider && VALID_ADS_PROVIDERS.includes(patch.ads_provider)) {
+        this.adsProvider = patch.ads_provider;
+      }
+      if (typeof patch.ads_hide_for_paid_tenants === 'boolean') {
+        this.adsHideForPaidTenants = patch.ads_hide_for_paid_tenants;
+      }
+      if (typeof patch.adsense_client === 'string') {
+        this.adsenseClient = sanitizeAdsenseClient(patch.adsense_client);
+      }
+      if (typeof patch.adsense_slot_top === 'string') {
+        this.adsenseSlotTop = sanitizeAdSlot(patch.adsense_slot_top);
+      }
+      if (typeof patch.adsense_slot_bottom === 'string') {
+        this.adsenseSlotBottom = sanitizeAdSlot(patch.adsense_slot_bottom);
+      }
+      if (typeof patch.custom_ad_badge === 'string') {
+        this.customAdBadge = patch.custom_ad_badge.trim().slice(0, 24) || 'Sponsored';
+      }
+      if (typeof patch.custom_ad_title === 'string') {
+        this.customAdTitle = patch.custom_ad_title.trim().slice(0, 90);
+      }
+      if (typeof patch.custom_ad_description === 'string') {
+        this.customAdDescription = patch.custom_ad_description.trim().slice(0, 200);
+      }
+      if (typeof patch.custom_ad_cta === 'string') {
+        this.customAdCta = patch.custom_ad_cta.trim().slice(0, 32) || 'Learn More';
+      }
+      if (typeof patch.custom_ad_url === 'string') {
+        this.customAdUrl = sanitizeSafeHttpsUrl(patch.custom_ad_url);
+      }
+      if (typeof patch.custom_ad_image_url === 'string') {
+        this.customAdImageUrl = sanitizeSafeHttpsUrl(patch.custom_ad_image_url);
       }
     }
 

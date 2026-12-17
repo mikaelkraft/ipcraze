@@ -15,10 +15,12 @@ import {
   Search,
   Send,
   ShieldCheck,
+  Sparkles,
   Table2,
   Upload,
 } from './UiIcons';
 import type {
+  AdsProvider,
   CsvLedgerRow,
   PaymentProvider,
   PendingEmailItem,
@@ -97,6 +99,22 @@ export default function WorkspaceAdminPanel({
   const [providersDraft, setProvidersDraft] = useState<PaymentProvider[] | null>(null);
   const [savingBilling, setSavingBilling] = useState(false);
   const [billingFeedback, setBillingFeedback] = useState<string | null>(null);
+
+  // Ads & Sponsorships draft state
+  const [adsEnabledDraft, setAdsEnabledDraft] = useState<boolean | null>(null);
+  const [adsProviderDraft, setAdsProviderDraft] = useState<AdsProvider | null>(null);
+  const [adsHidePaidDraft, setAdsHidePaidDraft] = useState<boolean | null>(null);
+  const [adsenseClientDraft, setAdsenseClientDraft] = useState<string | null>(null);
+  const [adsenseSlotTopDraft, setAdsenseSlotTopDraft] = useState<string | null>(null);
+  const [adsenseSlotBottomDraft, setAdsenseSlotBottomDraft] = useState<string | null>(null);
+  const [customAdBadgeDraft, setCustomAdBadgeDraft] = useState<string | null>(null);
+  const [customAdTitleDraft, setCustomAdTitleDraft] = useState<string | null>(null);
+  const [customAdDescDraft, setCustomAdDescDraft] = useState<string | null>(null);
+  const [customAdCtaDraft, setCustomAdCtaDraft] = useState<string | null>(null);
+  const [customAdUrlDraft, setCustomAdUrlDraft] = useState<string | null>(null);
+  const [customAdImageDraft, setCustomAdImageDraft] = useState<string | null>(null);
+  const [savingAds, setSavingAds] = useState(false);
+  const [adsFeedback, setAdsFeedback] = useState<string | null>(null);
 
   // Neon Postgres + Keep-Awake state
   const [neonStatus, setNeonStatus] = useState<NeonStatusResponse | null>(null);
@@ -833,6 +851,218 @@ export default function WorkspaceAdminPanel({
             ))}
           </div>
         )}
+      </div>
+
+      {/* 5. Advertising & Sponsorships */}
+      <div className="rounded-2xl border border-slate-200/75 bg-white/55 p-5 shadow-xs backdrop-blur-md dark:border-sky-400/15 dark:bg-[#070f1d]/45 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-[#f05e0c]" />
+            <div>
+              <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                Advertising &amp; Sponsorships
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Monetize free visitor traffic with Google AdSense or a direct sponsor banner, and automatically hide ads for paid Team Mode tenants.
+              </p>
+            </div>
+          </div>
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={adsEnabledDraft ?? config?.ads_enabled ?? false}
+              onChange={(e) => setAdsEnabledDraft(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 accent-[#f05e0c]"
+            />
+            Enable Ads
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="space-y-1 text-xs">
+            <span className="font-medium text-slate-700 dark:text-slate-300">Ad Provider</span>
+            <select
+              value={adsProviderDraft ?? config?.ads_provider ?? 'none'}
+              onChange={(e) => setAdsProviderDraft(e.target.value as AdsProvider)}
+              className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900 px-3 text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:outline-none"
+            >
+              <option value="none">None (Disabled)</option>
+              <option value="adsense">Google AdSense</option>
+              <option value="custom">Direct Sponsor / Partner Banner</option>
+            </select>
+          </label>
+
+          <label className="flex items-center gap-2 pt-5 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={adsHidePaidDraft ?? config?.ads_hide_for_paid_tenants ?? true}
+              onChange={(e) => setAdsHidePaidDraft(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 accent-[#f05e0c]"
+            />
+            Hide ads for logged-in Tenants &amp; Admin
+          </label>
+        </div>
+
+        {(adsProviderDraft ?? config?.ads_provider ?? 'none') === 'adsense' && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-slate-700 dark:text-slate-300">
+                AdSense Publisher ID
+              </span>
+              <input
+                type="text"
+                value={adsenseClientDraft ?? config?.adsense_client ?? ''}
+                onChange={(e) => setAdsenseClientDraft(e.target.value)}
+                placeholder="ca-pub-1234567890123456"
+                className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900 px-3 font-mono text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:outline-none"
+              />
+            </label>
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-slate-700 dark:text-slate-300">Top Slot ID</span>
+              <input
+                type="text"
+                value={adsenseSlotTopDraft ?? config?.adsense_slot_top ?? ''}
+                onChange={(e) => setAdsenseSlotTopDraft(e.target.value)}
+                placeholder="1234567890"
+                className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900 px-3 font-mono text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:outline-none"
+              />
+            </label>
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-slate-700 dark:text-slate-300">Bottom Slot ID</span>
+              <input
+                type="text"
+                value={adsenseSlotBottomDraft ?? config?.adsense_slot_bottom ?? ''}
+                onChange={(e) => setAdsenseSlotBottomDraft(e.target.value)}
+                placeholder="0987654321"
+                className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900 px-3 font-mono text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:outline-none"
+              />
+            </label>
+          </div>
+        )}
+
+        {(adsProviderDraft ?? config?.ads_provider ?? 'none') === 'custom' && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-slate-700 dark:text-slate-300">Badge Label</span>
+              <input
+                type="text"
+                maxLength={24}
+                value={customAdBadgeDraft ?? config?.custom_ad_badge ?? 'Sponsored'}
+                onChange={(e) => setCustomAdBadgeDraft(e.target.value)}
+                placeholder="Sponsored"
+                className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900 px-3 text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:outline-none"
+              />
+            </label>
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-slate-700 dark:text-slate-300">Headline Title</span>
+              <input
+                type="text"
+                maxLength={90}
+                value={customAdTitleDraft ?? config?.custom_ad_title ?? ''}
+                onChange={(e) => setCustomAdTitleDraft(e.target.value)}
+                placeholder="Fast Cloud Infrastructure for Developers"
+                className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900 px-3 text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:outline-none"
+              />
+            </label>
+            <label className="space-y-1 text-xs sm:col-span-2">
+              <span className="font-medium text-slate-700 dark:text-slate-300">Description</span>
+              <input
+                type="text"
+                maxLength={200}
+                value={customAdDescDraft ?? config?.custom_ad_description ?? ''}
+                onChange={(e) => setCustomAdDescDraft(e.target.value)}
+                placeholder="Short one-line pitch shown inside the frosted sponsor banner..."
+                className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900 px-3 text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:outline-none"
+              />
+            </label>
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-slate-700 dark:text-slate-300">
+                Destination URL (https://)
+              </span>
+              <input
+                type="url"
+                value={customAdUrlDraft ?? config?.custom_ad_url ?? ''}
+                onChange={(e) => setCustomAdUrlDraft(e.target.value)}
+                placeholder="https://partner.example.com"
+                className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900 px-3 font-mono text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:outline-none"
+              />
+            </label>
+            <label className="space-y-1 text-xs">
+              <span className="font-medium text-slate-700 dark:text-slate-300">CTA Button Text</span>
+              <input
+                type="text"
+                maxLength={32}
+                value={customAdCtaDraft ?? config?.custom_ad_cta ?? 'Learn More'}
+                onChange={(e) => setCustomAdCtaDraft(e.target.value)}
+                placeholder="Learn More"
+                className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900 px-3 text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:outline-none"
+              />
+            </label>
+            <label className="space-y-1 text-xs sm:col-span-2">
+              <span className="font-medium text-slate-700 dark:text-slate-300">
+                Optional Sponsor Logo / Image URL (https://)
+              </span>
+              <input
+                type="url"
+                value={customAdImageDraft ?? config?.custom_ad_image_url ?? ''}
+                onChange={(e) => setCustomAdImageDraft(e.target.value)}
+                placeholder="https://partner.example.com/logo.png"
+                className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900 px-3 font-mono text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:outline-none"
+              />
+            </label>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          {adsFeedback ? (
+            <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+              {adsFeedback}
+            </span>
+          ) : (
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              Persists live to Neon Postgres — no redeploy needed.
+            </span>
+          )}
+          <button
+            type="button"
+            disabled={savingAds}
+            onClick={async () => {
+              setSavingAds(true);
+              setAdsFeedback(null);
+              try {
+                await onSaveConfig({
+                  ads_enabled: adsEnabledDraft ?? config?.ads_enabled ?? false,
+                  ads_provider: adsProviderDraft ?? config?.ads_provider ?? 'none',
+                  ads_hide_for_paid_tenants:
+                    adsHidePaidDraft ?? config?.ads_hide_for_paid_tenants ?? true,
+                  adsense_client: adsenseClientDraft ?? config?.adsense_client ?? '',
+                  adsense_slot_top: adsenseSlotTopDraft ?? config?.adsense_slot_top ?? '',
+                  adsense_slot_bottom: adsenseSlotBottomDraft ?? config?.adsense_slot_bottom ?? '',
+                  custom_ad_badge: customAdBadgeDraft ?? config?.custom_ad_badge ?? 'Sponsored',
+                  custom_ad_title: customAdTitleDraft ?? config?.custom_ad_title ?? '',
+                  custom_ad_description: customAdDescDraft ?? config?.custom_ad_description ?? '',
+                  custom_ad_cta: customAdCtaDraft ?? config?.custom_ad_cta ?? 'Learn More',
+                  custom_ad_url: customAdUrlDraft ?? config?.custom_ad_url ?? '',
+                  custom_ad_image_url: customAdImageDraft ?? config?.custom_ad_image_url ?? '',
+                });
+                setAdsFeedback('Ad & sponsorship settings saved.');
+                await onAfterMutation();
+              } catch (err) {
+                setAdsFeedback(err instanceof Error ? err.message : 'Failed to save ad settings');
+              } finally {
+                setSavingAds(false);
+              }
+            }}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#f05e0c] px-4 text-xs font-semibold text-white hover:bg-[#d94e04] disabled:opacity-60"
+          >
+            {savingAds ? (
+              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Check className="h-3.5 w-3.5" />
+            )}
+            Save Ad Settings
+          </button>
+        </div>
       </div>
     </div>
   );

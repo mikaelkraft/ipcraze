@@ -16,6 +16,8 @@ export type PlanInterval = 'free' | 'monthly' | 'yearly';
 
 export type PaymentProvider = 'stripe' | 'paypal' | 'flutterwave';
 
+export type AdsProvider = 'none' | 'adsense' | 'custom';
+
 export type AuditEventKind =
   | 'ingest'
   | 'validate'
@@ -96,6 +98,18 @@ export interface PoolConfigView {
   plan_grace_days: number;
   enabled_payment_providers: PaymentProvider[];
   provider_status: PaymentProviderStatus;
+  ads_enabled?: boolean;
+  ads_provider?: AdsProvider;
+  ads_hide_for_paid_tenants?: boolean;
+  adsense_client?: string;
+  adsense_slot_top?: string;
+  adsense_slot_bottom?: string;
+  custom_ad_badge?: string;
+  custom_ad_title?: string;
+  custom_ad_description?: string;
+  custom_ad_cta?: string;
+  custom_ad_url?: string;
+  custom_ad_image_url?: string;
 }
 
 export interface PoolConfigUpdate {
@@ -126,6 +140,18 @@ export interface PoolConfigUpdate {
   team_currency?: string;
   plan_grace_days?: number;
   enabled_payment_providers?: PaymentProvider[];
+  ads_enabled?: boolean;
+  ads_provider?: AdsProvider;
+  ads_hide_for_paid_tenants?: boolean;
+  adsense_client?: string;
+  adsense_slot_top?: string;
+  adsense_slot_bottom?: string;
+  custom_ad_badge?: string;
+  custom_ad_title?: string;
+  custom_ad_description?: string;
+  custom_ad_cta?: string;
+  custom_ad_url?: string;
+  custom_ad_image_url?: string;
 }
 
 export interface PoolMetrics {

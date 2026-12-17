@@ -9,15 +9,18 @@ import {
   BookOpen,
   Check,
   Compass,
+  FileText,
   Github,
   KeyRound,
   Link2,
+  Lock,
   LogOut,
   MapPin,
   Menu,
   Moon,
   Play,
   RefreshCw,
+  ShieldAlert,
   SlidersHorizontal,
   Sun,
   Terminal,
@@ -37,13 +40,22 @@ import ApiRelayTester from './ApiRelayTester';
 import TenantsView from './TenantsView';
 import PipelineConfigView from './PipelineConfigView';
 import ApiDocsView from './ApiDocsView';
-import LegalModal, { type LegalTab } from './LegalModal';
+import LegalPageView from './LegalPageView';
+import AdSlot from './AdSlot';
 import ShimmeringGlobe, {
   PROXY_HUBS,
   type GlobeLocationSelection,
 } from './ShimmeringGlobe';
 
-type TabId = 'overview' | 'tester' | 'tenants' | 'config' | 'docs';
+type TabId =
+  | 'overview'
+  | 'tester'
+  | 'tenants'
+  | 'config'
+  | 'docs'
+  | 'terms'
+  | 'privacy'
+  | 'disclaimer';
 type FontScale = 'sm' | 'md' | 'lg';
 
 const TAB_TO_PATH: Record<TabId, string> = {
@@ -52,6 +64,9 @@ const TAB_TO_PATH: Record<TabId, string> = {
   tenants: '/tenants',
   config: '/config',
   docs: '/docs',
+  terms: '/terms',
+  privacy: '/privacy',
+  disclaimer: '/disclaimer',
 };
 
 function pathnameToTab(pathname: string | null): TabId {
@@ -60,6 +75,9 @@ function pathnameToTab(pathname: string | null): TabId {
   if (clean === '/tenants') return 'tenants';
   if (clean === '/config') return 'config';
   if (clean === '/docs') return 'docs';
+  if (clean === '/terms') return 'terms';
+  if (clean === '/privacy') return 'privacy';
+  if (clean === '/disclaimer') return 'disclaimer';
   return 'overview';
 }
 
@@ -71,7 +89,7 @@ const TAB_HERO_COPY: Record<
 > = {
   overview: {
     eyebrow: 'Global Rotating Proxy Control Plane',
-    title: 'Live Proxy Pool & Telemetry',
+    title: 'Live Proxy Pool',
     subtitle: 'Tap any glowing node on the globe to inspect regional hubs, then scroll to explore the pool.',
     cta: 'Scroll to Pool',
   },
@@ -98,6 +116,24 @@ const TAB_HERO_COPY: Record<
     title: 'API Documentation',
     subtitle: 'Connect external apps and AI coding agents via IPCRAZE_API_BASE and IPCRAZE_API_KEY.',
     cta: 'Read API Docs',
+  },
+  terms: {
+    eyebrow: 'Legal & Acceptable Use',
+    title: 'Terms of Service',
+    subtitle: 'Acceptable use policy, API key terms, and MIT open-source self-hosting rights.',
+    cta: 'Read Terms',
+  },
+  privacy: {
+    eyebrow: 'Data Protection & Transparency',
+    title: 'Privacy & Cookies Policy',
+    subtitle: 'Cryptographic credential hashing, zero payload logging, and advertising disclosure.',
+    cta: 'Read Privacy',
+  },
+  disclaimer: {
+    eyebrow: 'Security & Warranty Notice',
+    title: 'Operator Disclaimer',
+    subtitle: 'Public proxy transport disclosures and independent self-hosted operator responsibilities.',
+    cta: 'Read Disclaimer',
   },
 };
 
@@ -161,8 +197,6 @@ export default function ControlPlaneShell({
   const [darkMode, setDarkMode] = useState(true);
   const [fontScale, setFontScale] = useState<FontScale>('md');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [legalOpen, setLegalOpen] = useState(false);
-  const [legalTab, setLegalTab] = useState<LegalTab>('terms');
   const [copiedPageUrl, setCopiedPageUrl] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<GlobeLocationSelection | null>(null);
   const [focusHubName, setFocusHubName] = useState<string | null>(null);
@@ -523,11 +557,6 @@ export default function ControlPlaneShell({
     return data;
   }, [authHeaders, normalizedBase]);
 
-  const openLegal = (tab: LegalTab) => {
-    setLegalTab(tab);
-    setLegalOpen(true);
-  };
-
   const config = snapshot?.config ?? null;
   const metrics = snapshot?.metrics ?? null;
   const viewerRole = snapshot?.viewer?.role ?? 'anonymous';
@@ -545,7 +574,17 @@ export default function ControlPlaneShell({
     { id: 'docs', href: '/docs', label: 'API Docs', icon: BookOpen },
   ];
 
-  const activeNavItem = navItems.find((n) => n.id === activeTab) ?? navItems[0];
+  const legalNavMeta: Partial<
+    Record<TabId, { label: string; icon: React.ComponentType<{ className?: string }> }>
+  > = {
+    terms: { label: 'Terms of Service', icon: FileText },
+    privacy: { label: 'Privacy Policy', icon: Lock },
+    disclaimer: { label: 'Disclaimer', icon: ShieldAlert },
+  };
+  const activeNavItem =
+    navItems.find((n) => n.id === activeTab) ??
+    legalNavMeta[activeTab] ??
+    navItems[0];
   const heroCopy = TAB_HERO_COPY[activeTab];
 
   return (
@@ -581,7 +620,7 @@ export default function ControlPlaneShell({
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={darkMode ? '/ipcraze-logo-dark.svg' : '/ipcraze-logo.svg'}
+                src={darkMode ? '/ipcraze-logo-dark.svg?v=2' : '/ipcraze-logo.svg?v=2'}
                 alt="IPcraze"
                 className="h-7 sm:h-8 w-auto"
               />
@@ -925,8 +964,10 @@ export default function ControlPlaneShell({
       <main
         id="control-plane-workspace"
         data-globe-block="true"
-        className="relative z-10 mx-auto w-full max-w-7xl flex-1 scroll-mt-20 px-4 pb-10 pt-2 sm:px-6"
+        className="relative z-10 mx-auto w-full max-w-7xl flex-1 scroll-mt-20 space-y-6 px-4 pb-10 pt-2 sm:px-6"
       >
+        <AdSlot placement="top" config={config} viewerRole={viewerRole} />
+
         {activeTab === 'overview' && (
           <PoolOverview
             snapshot={snapshot}
@@ -993,41 +1034,73 @@ export default function ControlPlaneShell({
             snapshot={snapshot}
           />
         )}
+
+        {(activeTab === 'terms' || activeTab === 'privacy' || activeTab === 'disclaimer') && (
+          <LegalPageView kind={activeTab} />
+        )}
+
+        <AdSlot placement="bottom" config={config} viewerRole={viewerRole} />
       </main>
 
-      {/* Minimal Footer */}
+      {/* Minimal Footer with Real Page Links */}
       <footer className="relative z-10 border-t border-slate-200/70 bg-white/50 py-4 text-xs text-slate-600 backdrop-blur-md dark:border-sky-400/15 dark:bg-[#050b14]/50 dark:text-slate-400">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-2">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 font-brand font-bold text-slate-800 hover:text-[#f05e0c] dark:text-slate-200 dark:hover:text-orange-400 transition-colors"
+              aria-label="IPcraze Home"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/favicon.svg?v=2"
+                alt=""
+                aria-hidden="true"
+                className="h-5 w-5 rounded-md shadow-xs"
+              />
+              <span>IPcraze</span>
+            </Link>
             <span>&copy; {new Date().getFullYear()}</span>
-            <span className="font-brand font-bold text-slate-800 dark:text-slate-200">
-              IPcraze
-            </span>
             <span>·</span>
             <span>Rotating Proxy Pool &amp; Control Plane</span>
           </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <button
-              type="button"
-              onClick={() => openLegal('terms')}
-              className="hover:text-slate-900 dark:hover:text-slate-100"
+          <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-4">
+            <Link
+              href="/docs"
+              aria-current={activeTab === 'docs' ? 'page' : undefined}
+              className={`transition-colors hover:text-slate-900 dark:hover:text-slate-100 ${
+                activeTab === 'docs' ? 'font-semibold text-[#f05e0c] dark:text-orange-400' : ''
+              }`}
+            >
+              API Docs
+            </Link>
+            <Link
+              href="/terms"
+              aria-current={activeTab === 'terms' ? 'page' : undefined}
+              className={`transition-colors hover:text-slate-900 dark:hover:text-slate-100 ${
+                activeTab === 'terms' ? 'font-semibold text-[#f05e0c] dark:text-orange-400' : ''
+              }`}
             >
               Terms
-            </button>
-            <button
-              type="button"
-              onClick={() => openLegal('privacy')}
-              className="hover:text-slate-900 dark:hover:text-slate-100"
+            </Link>
+            <Link
+              href="/privacy"
+              aria-current={activeTab === 'privacy' ? 'page' : undefined}
+              className={`transition-colors hover:text-slate-900 dark:hover:text-slate-100 ${
+                activeTab === 'privacy' ? 'font-semibold text-[#f05e0c] dark:text-orange-400' : ''
+              }`}
             >
               Privacy
-            </button>
-            <button
-              type="button"
-              onClick={() => openLegal('disclaimer')}
-              className="hover:text-slate-900 dark:hover:text-slate-100"
+            </Link>
+            <Link
+              href="/disclaimer"
+              aria-current={activeTab === 'disclaimer' ? 'page' : undefined}
+              className={`transition-colors hover:text-slate-900 dark:hover:text-slate-100 ${
+                activeTab === 'disclaimer' ? 'font-semibold text-[#f05e0c] dark:text-orange-400' : ''
+              }`}
             >
               Disclaimer
-            </button>
+            </Link>
             <a
               href="https://github.com/mikaelkraft/ipcraze"
               target="_blank"
@@ -1037,15 +1110,9 @@ export default function ControlPlaneShell({
               <Github className="h-3.5 w-3.5" />
               GitHub
             </a>
-          </div>
+          </nav>
         </div>
       </footer>
-
-      <LegalModal
-        open={legalOpen}
-        initialTab={legalTab}
-        onClose={() => setLegalOpen(false)}
-      />
     </div>
   );
 }

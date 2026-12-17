@@ -3,11 +3,11 @@ import { buildPageMetadata, DEFAULT_DESCRIPTION, SITE_URL } from '@/lib/seo';
 
 export const metadata: Metadata = buildPageMetadata({
   path: '/',
-  title: 'Live Rotating Proxy Pool & Telemetry',
+  title: 'Live Rotating Proxy Pool',
   description: DEFAULT_DESCRIPTION,
   keywords: [
     'live proxy pool',
-    'proxy health telemetry',
+    'proxy health monitoring',
     'latency-weighted proxy rotation',
     'socks4 socks5 http proxy pool',
   ],
@@ -16,7 +16,7 @@ export const metadata: Metadata = buildPageMetadata({
 const PAGE_JSON_LD = {
   '@context': 'https://schema.org',
   '@type': 'WebPage',
-  name: 'IPcraze — Live Rotating Proxy Pool & Telemetry',
+  name: 'IPcraze — Live Rotating Proxy Pool',
   url: `${SITE_URL}/`,
   description: DEFAULT_DESCRIPTION,
   isPartOf: {

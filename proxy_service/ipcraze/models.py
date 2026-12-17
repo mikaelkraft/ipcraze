@@ -13,6 +13,7 @@ TenantStatus = Literal["active", "paused", "evicted"]
 BillingStatus = Literal["free", "active", "grace_period", "paused"]
 PlanInterval = Literal["free", "monthly", "yearly"]
 PaymentProvider = Literal["stripe", "paypal", "flutterwave"]
+AdsProvider = Literal["none", "adsense", "custom"]
 AuditEventKind = Literal[
     "ingest",
     "validate",
@@ -98,6 +99,18 @@ class PoolConfigView(BaseModel):
     )
     payment_providers_status: list[PaymentProviderStatus] = Field(default_factory=list)
     users_csv_path: str = ""
+    ads_enabled: bool = False
+    ads_provider: AdsProvider = "none"
+    ads_hide_for_paid_tenants: bool = True
+    adsense_client: str = ""
+    adsense_slot_top: str = ""
+    adsense_slot_bottom: str = ""
+    custom_ad_badge: str = "Sponsored"
+    custom_ad_title: str = ""
+    custom_ad_description: str = ""
+    custom_ad_cta: str = "Learn More"
+    custom_ad_url: str = ""
+    custom_ad_image_url: str = ""
 
 
 class PoolConfigUpdate(BaseModel):
@@ -128,6 +141,18 @@ class PoolConfigUpdate(BaseModel):
     team_currency: str | None = Field(default=None, min_length=3, max_length=3)
     plan_grace_days: int | None = Field(default=None, ge=0, le=30)
     enabled_payment_providers: list[PaymentProvider] | None = None
+    ads_enabled: bool | None = None
+    ads_provider: AdsProvider | None = None
+    ads_hide_for_paid_tenants: bool | None = None
+    adsense_client: str | None = Field(default=None, max_length=32)
+    adsense_slot_top: str | None = Field(default=None, max_length=32)
+    adsense_slot_bottom: str | None = Field(default=None, max_length=32)
+    custom_ad_badge: str | None = Field(default=None, max_length=24)
+    custom_ad_title: str | None = Field(default=None, max_length=90)
+    custom_ad_description: str | None = Field(default=None, max_length=200)
+    custom_ad_cta: str | None = Field(default=None, max_length=32)
+    custom_ad_url: str | None = Field(default=None, max_length=512)
+    custom_ad_image_url: str | None = Field(default=None, max_length=512)
 
 
 class PoolMetrics(BaseModel):

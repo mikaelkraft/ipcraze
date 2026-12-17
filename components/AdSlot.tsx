@@ -20,7 +20,6 @@ const ENV_ADS_ENABLED = process.env.NEXT_PUBLIC_ADS_ENABLED === 'true';
 const ENV_ADSENSE_CLIENT = (process.env.NEXT_PUBLIC_ADSENSE_CLIENT || '').trim();
 const ENV_ADSENSE_SLOT_TOP = (process.env.NEXT_PUBLIC_ADSENSE_SLOT_TOP || '').trim();
 const ENV_ADSENSE_SLOT_BOTTOM = (process.env.NEXT_PUBLIC_ADSENSE_SLOT_BOTTOM || '').trim();
-const ENV_SPONSOR_BADGE = (process.env.NEXT_PUBLIC_SPONSOR_BADGE || 'Sponsored').trim();
 const ENV_SPONSOR_TITLE = (process.env.NEXT_PUBLIC_SPONSOR_TITLE || '').trim();
 const ENV_SPONSOR_DESCRIPTION = (process.env.NEXT_PUBLIC_SPONSOR_DESCRIPTION || '').trim();
 const ENV_SPONSOR_CTA = (process.env.NEXT_PUBLIC_SPONSOR_CTA || 'Learn More').trim();
@@ -60,7 +59,6 @@ export default function AdSlot({ placement, config, viewerRole }: AdSlotProps) {
       : config?.adsense_slot_bottom || ENV_ADSENSE_SLOT_BOTTOM
   ).trim();
 
-  const customBadge = (config?.custom_ad_badge || ENV_SPONSOR_BADGE || 'Sponsored').trim();
   const customTitle = (config?.custom_ad_title || ENV_SPONSOR_TITLE).trim();
   const customDesc = (config?.custom_ad_description || ENV_SPONSOR_DESCRIPTION).trim();
   const customCta = (config?.custom_ad_cta || ENV_SPONSOR_CTA || 'Learn More').trim();
@@ -116,9 +114,8 @@ export default function AdSlot({ placement, config, viewerRole }: AdSlotProps) {
         aria-label="Advertisement"
         className="rounded-xl border border-slate-200/70 dark:border-sky-400/15 bg-white/45 dark:bg-[#070f1d]/40 backdrop-blur-md p-3 shadow-xs"
       >
-        <div className="mb-1.5 flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-slate-400 dark:text-slate-500">
-          <span>Advertisement</span>
-          <span>Supports free hosting</span>
+        <div className="mb-1 text-[10px] leading-none text-slate-400 dark:text-slate-500">
+          ads
         </div>
         <ins
           className="adsbygoogle block min-h-[90px] w-full overflow-hidden rounded-lg"
@@ -136,6 +133,9 @@ export default function AdSlot({ placement, config, viewerRole }: AdSlotProps) {
       aria-label="Sponsored partner"
       className="rounded-xl border border-slate-200/75 dark:border-sky-400/20 bg-white/55 dark:bg-[#070f1d]/45 backdrop-blur-md p-4 shadow-xs transition-colors hover:border-orange-300/80 dark:hover:border-orange-400/40"
     >
+      <div className="mb-1.5 text-[10px] leading-none text-slate-400 dark:text-slate-500">
+        sponsored
+      </div>
       <a
         href={customUrl}
         target="_blank"
@@ -156,13 +156,8 @@ export default function AdSlot({ placement, config, viewerRole }: AdSlotProps) {
             </div>
           )}
           <div className="min-w-0 space-y-0.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-orange-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#f05e0c] dark:text-orange-300">
-                {customBadge}
-              </span>
-              <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-                {customTitle}
-              </span>
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+              {customTitle}
             </div>
             {customDesc && (
               <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">

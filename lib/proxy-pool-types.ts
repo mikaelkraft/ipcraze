@@ -162,12 +162,39 @@ export interface PoolSnapshot {
   events: AuditEvent[];
 }
 
+export interface ApiKeyRecord {
+  id: string;
+  label: string;
+  key_prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+  status: 'active' | 'revoked';
+}
+
+export interface ApiKeyListResponse {
+  role: 'admin' | 'tenant';
+  owner_label: string;
+  max_active_keys: number | null;
+  active_count: number;
+  keys: ApiKeyRecord[];
+}
+
+export interface ApiKeyCreateResponse {
+  key: ApiKeyRecord;
+  api_key: string;
+  active_count: number;
+  max_active_keys: number | null;
+}
+
 export interface TenantRecord {
   id: string;
   user_id: string;
   name: string;
   email: string | null;
   key_prefix: string;
+  active_key_count?: number;
+  api_keys?: ApiKeyRecord[];
   status: TenantStatus;
   billing_status: BillingStatus;
   plan_interval: PlanInterval;

@@ -354,3 +354,63 @@ test('Fix #4b: extractExitInfo & lookupIpCountry populate ISO-2 country metadata
     assert.ok(Date.now() - t0 < 50, 'Expected cached GeoIP lookup < 50ms');
   }
 });
+
+test('Multi-key: regular users capped at 5 revocable active keys, Admin unlimited', () => {
+  const engine = getPoolEngine();
+  engine.updateConfig({ tenant_mode: 'team', charge_for_team_mode: false });
+
+  // 1. Create regular user account (starts with 1 Primary Key)
+  const created = engine.selfServiceTenantKey(
+    `multikey_${Date.now()}`,
+    'secretpass123',
+    'Multi Key User'
+  );
+  const userPrincipal = engine.authenticateToken(created.api_key, false);
+  assert.ok(userPrincipal && userPrincipal.role === 'tenant');
+
+  // Create 4 more keys -> total 5 active keys allowed
+  const extraSecrets: Array<{ id: string; secret: string }> = [];
+  for (let i = 2; i <= 5; i += 1) {
+    const res = engine.createApiKey(userPrincipal, `App ${i}`);
+    assert.equal(res.active_count, i);
+    assert.equal(res.max_active_keys, 5);
+    assert.ok(engine.authenticateToken(res.api_key, false)?.tenantId === userPrincipal.tenantId);
+    extraSecrets.push({ id: res.key.id, secret: res.api_key });
+  }
+
+  // 6th active key MUST be rejected for regular user
+  assert.throws(
+    () => engine.createApiKey(userPrincipal, 'App 6 Over Limit'),
+    /Maximum of 5 active API keys/
+  );
+
+  // Revoke App 2 -> App 2 immediately fails auth, sibling keys still work, and slot reopens!
+  const revokedList = engine.revokeApiKey(userPrincipal, extraSecrets[0].id);
+  assert.equal(revokedList.active_count, 4);
+  assert.equal(engine.authenticateToken(extraSecrets[0].secret, false), null);
+  assert.ok(engine.authenticateToken(extraSecrets[1].secret, false));
+
+  // Now creating a replacement 5th active key succeeds
+  const replacement = engine.createApiKey(userPrincipal, 'App 6 Replacement');
+  assert.equal(replacement.active_count, 5);
+  assert.ok(engine.authenticateToken(replacement.api_key, false));
+
+  // 2. Admin can create >5 unlimited revocable app keys and revoke individually
+  const adminPrincipal = { role: 'admin' as const, tenantId: null, name: 'admin', isMasterAdmin: true };
+  const adminKeys: Array<{ id: string; secret: string }> = [];
+  for (let i = 1; i <= 7; i += 1) {
+    const k = engine.createApiKey(adminPrincipal, `Admin Platform ${i}`);
+    assert.equal(k.max_active_keys, null);
+    assert.ok(engine.authenticateToken(k.api_key, false)?.role === 'admin');
+    // Admin app keys cannot bypass master-only admin routes
+    assert.equal(engine.authenticateToken(k.api_key, true), null);
+    adminKeys.push({ id: k.key.id, secret: k.api_key });
+  }
+  assert.ok(adminKeys.length === 7);
+
+  // Revoke one admin key -> immediately rejected, others stay active
+  engine.revokeApiKey(adminPrincipal, adminKeys[0].id);
+  assert.equal(engine.authenticateToken(adminKeys[0].secret, false), null);
+  assert.ok(engine.authenticateToken(adminKeys[6].secret, false)?.role === 'admin');
+});
+

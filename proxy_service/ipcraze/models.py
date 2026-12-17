@@ -348,6 +348,36 @@ class TenantPruneResponse(BaseModel):
     inactive_ttl_days: int
 
 
+class ApiKeyRecord(BaseModel):
+    id: str
+    label: str
+    key_prefix: str
+    created_at: datetime
+    last_used_at: datetime | None = None
+    revoked_at: datetime | None = None
+    status: Literal["active", "revoked"] = "active"
+
+
+class ApiKeyCreateRequest(BaseModel):
+    label: str = Field(default="App Key", min_length=1, max_length=48)
+    tenant_id: str | None = Field(default=None, max_length=64)
+
+
+class ApiKeyListResponse(BaseModel):
+    role: Literal["admin", "tenant"]
+    owner_label: str
+    max_active_keys: int | None = None
+    active_count: int
+    keys: list[ApiKeyRecord]
+
+
+class ApiKeyCreateResponse(BaseModel):
+    key: ApiKeyRecord
+    api_key: str
+    active_count: int
+    max_active_keys: int | None = None
+
+
 class AlertTestResponse(BaseModel):
     sent_telegram: bool
     sent_discord: bool

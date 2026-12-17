@@ -27,6 +27,9 @@ from .csv_ledger import (
 )
 from .models import (
     AnonymityLevel,
+    ApiKeyCreateResponse,
+    ApiKeyListResponse,
+    ApiKeyRecord,
     AuditEvent,
     AuditEventKind,
     BillingStatus,
@@ -76,6 +79,7 @@ USER_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,47}$")
 HEADER_NAME_RE = re.compile(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$")
 ISO2_RE = re.compile(r"^[A-Z]{2}$")
 MAX_RELAY_RESPONSE_BODY_BYTES = 131072
+MAX_USER_API_KEYS = 5
 GEOIP_CACHE_MAX_ENTRIES = 5000
 GEOIP_CACHE_TTL_SEC = 86400.0
 
@@ -197,6 +201,20 @@ class AuthPrincipal:
     role: str  # "admin" | "tenant"
     tenant_id: str | None = None
     name: str = "admin"
+    key_id: str | None = None
+    is_master_admin: bool = True
+
+
+@dataclass(slots=True)
+class InternalApiKey:
+    id: str
+    label: str
+    key_prefix: str
+    key_hash: str
+    created_at: datetime
+    last_used_at: datetime | None = None
+    revoked_at: datetime | None = None
+    status: str = "active"
 
 
 @dataclass(slots=True)
@@ -208,6 +226,7 @@ class InternalTenantState:
     recovery_token_salt: str | None = None
     recovery_token_hash: str | None = None
     passcode_vault: str | None = None
+    api_keys: list[InternalApiKey] | None = None
     updated_at: datetime | None = None
 
 
@@ -257,6 +276,8 @@ class ProxyPoolManager:
         # Tenant registry (keyed by id, bounded lookup by sha256 & user_id)
         self._tenants_by_id: dict[str, InternalTenantState] = {}
         self._tenant_hash_to_id: dict[str, str] = {}
+        self._admin_api_keys: dict[str, InternalApiKey] = {}
+        self._admin_key_hash_to_id: dict[str, str] = {}
         self._tenant_userid_to_id: dict[str, str] = {}
         self._pending_reinstatements: dict[str, PendingReinstatement] = {}
 
@@ -896,11 +917,40 @@ class ProxyPoolManager:
             inactive_ttl_days=self.inactive_ttl_days,
         )
 
+    @staticmethod
+    def _to_public_api_key(item: InternalApiKey) -> ApiKeyRecord:
+        return ApiKeyRecord(
+            id=item.id,
+            label=item.label,
+            key_prefix=item.key_prefix,
+            created_at=item.created_at,
+            last_used_at=item.last_used_at,
+            revoked_at=item.revoked_at,
+            status="revoked" if item.status == "revoked" else "active",
+        )
+
+    @staticmethod
+    def _ensure_tenant_keys(state: InternalTenantState) -> list[InternalApiKey]:
+        if not state.api_keys:
+            state.api_keys = [
+                InternalApiKey(
+                    id=f"key_{hashlib.sha256(state.key_hash.encode('utf-8')).hexdigest()[:8]}",
+                    label="Primary Key",
+                    key_prefix=state.record.key_prefix,
+                    key_hash=state.key_hash,
+                    created_at=state.record.created_at,
+                    last_used_at=state.record.last_used_at,
+                    revoked_at=None,
+                    status="active",
+                )
+            ]
+        return state.api_keys
+
     def authenticate_token(self, token: str, require_admin: bool = False) -> AuthPrincipal | None:
         if not token:
             return None
         if hmac.compare_digest(token, self._settings.proxy_pool_api_key):
-            return AuthPrincipal(role="admin", tenant_id=None, name="admin")
+            return AuthPrincipal(role="admin", tenant_id=None, name="admin", is_master_admin=True)
         admin_login = self._settings.admin_login.strip()
         if (
             admin_login
@@ -910,26 +960,201 @@ class ProxyPoolManager:
             and not admin_login.endswith(":")
             and hmac.compare_digest(token, admin_login)
         ):
-            return AuthPrincipal(role="admin", tenant_id=None, name="admin")
+            return AuthPrincipal(role="admin", tenant_id=None, name="admin", is_master_admin=True)
+
+        token_hash = _sha256_hex(token)
+        admin_key_id = self._admin_key_hash_to_id.get(token_hash)
+        if admin_key_id:
+            admin_key = self._admin_api_keys.get(admin_key_id)
+            if admin_key and admin_key.status == "active":
+                if require_admin:
+                    return None
+                admin_key.last_used_at = _utcnow()
+                return AuthPrincipal(
+                    role="admin",
+                    tenant_id=None,
+                    name=f"admin:{admin_key.label}",
+                    key_id=admin_key.id,
+                    is_master_admin=False,
+                )
 
         if require_admin or self.tenant_mode != "team":
             return None
 
         self.purge_inactive_tenants(force=False)
-        token_hash = _sha256_hex(token)
         tenant_id = self._tenant_hash_to_id.get(token_hash)
         if not tenant_id:
             return None
         state = self._tenants_by_id.get(tenant_id)
         if not state:
             return None
+        keys = self._ensure_tenant_keys(state)
+        matched_key = next((k for k in keys if k.key_hash == token_hash and k.status == "active"), None)
+        if matched_key is None:
+            self._tenant_hash_to_id.pop(token_hash, None)
+            return None
         if self._apply_billing_lifecycle(state, _utcnow()):
             self._persist_tenant(state)
         if state.record.status != "active":
             return None
-        state.record.last_used_at = _utcnow()
+        now_dt = _utcnow()
+        matched_key.last_used_at = now_dt
+        state.record.last_used_at = now_dt
         self._persist_tenant(state)
-        return AuthPrincipal(role="tenant", tenant_id=state.record.id, name=state.record.name)
+        return AuthPrincipal(
+            role="tenant",
+            tenant_id=state.record.id,
+            name=state.record.name,
+            key_id=matched_key.id,
+            is_master_admin=False,
+        )
+
+    def list_api_keys(
+        self, principal: AuthPrincipal, target_tenant_id: str | None = None
+    ) -> ApiKeyListResponse:
+        if principal.role == "admin" and not target_tenant_id:
+            if not principal.is_master_admin:
+                own = self._admin_api_keys.get(principal.key_id or "")
+                items = [self._to_public_api_key(own)] if own else []
+                return ApiKeyListResponse(
+                    role="admin",
+                    owner_label=principal.name,
+                    max_active_keys=None,
+                    active_count=sum(1 for k in items if k.status == "active"),
+                    keys=items,
+                )
+            all_keys = [
+                self._to_public_api_key(k)
+                for k in sorted(self._admin_api_keys.values(), key=lambda x: x.created_at, reverse=True)
+            ]
+            return ApiKeyListResponse(
+                role="admin",
+                owner_label="Admin (Unlimited)",
+                max_active_keys=None,
+                active_count=sum(1 for k in all_keys if k.status == "active"),
+                keys=all_keys,
+            )
+
+        tenant_id = (
+            target_tenant_id
+            if (principal.role == "admin" and principal.is_master_admin and target_tenant_id)
+            else principal.tenant_id
+        )
+        if not tenant_id or tenant_id not in self._tenants_by_id:
+            raise ValueError("Tenant not found")
+        state = self._tenants_by_id[tenant_id]
+        keys = [
+            self._to_public_api_key(k)
+            for k in sorted(self._ensure_tenant_keys(state), key=lambda x: x.created_at, reverse=True)
+        ]
+        return ApiKeyListResponse(
+            role="admin" if principal.role == "admin" else "tenant",
+            owner_label=state.record.user_id,
+            max_active_keys=None if principal.role == "admin" else MAX_USER_API_KEYS,
+            active_count=sum(1 for k in keys if k.status == "active"),
+            keys=keys,
+        )
+
+    def create_api_key(
+        self, principal: AuthPrincipal, raw_label: str, target_tenant_id: str | None = None
+    ) -> ApiKeyCreateResponse:
+        label = (raw_label or "").strip()[:48] or "App Key"
+        now_dt = _utcnow()
+
+        if principal.role == "admin" and not target_tenant_id:
+            if not principal.is_master_admin:
+                raise PermissionError("Use your master admin key or ADMIN_LOGIN to mint Admin App Keys.")
+            raw_secret = f"ipa_{secrets.token_hex(20)}"
+            key_hash = _sha256_hex(raw_secret)
+            entry = InternalApiKey(
+                id=f"key_{secrets.token_hex(6)}",
+                label=label,
+                key_prefix=raw_secret[:12],
+                key_hash=key_hash,
+                created_at=now_dt,
+            )
+            self._admin_api_keys[entry.id] = entry
+            self._admin_key_hash_to_id[key_hash] = entry.id
+            self._record_event("tenant", f'Admin created revocable app key "{label}"', entry.key_prefix)
+            active_count = sum(1 for k in self._admin_api_keys.values() if k.status == "active")
+            return ApiKeyCreateResponse(
+                key=self._to_public_api_key(entry),
+                api_key=raw_secret,
+                active_count=active_count,
+                max_active_keys=None,
+            )
+
+        is_master_admin = principal.role == "admin" and principal.is_master_admin
+        tenant_id = target_tenant_id if (is_master_admin and target_tenant_id) else principal.tenant_id
+        if not tenant_id or tenant_id not in self._tenants_by_id:
+            raise ValueError("Tenant account not found")
+        state = self._tenants_by_id[tenant_id]
+        if state.record.status == "evicted":
+            raise ValueError("Tenant account is evicted")
+        if not is_master_admin and state.record.status != "active":
+            raise ValueError("Account subscription is paused; renew before creating new API keys.")
+
+        keys = self._ensure_tenant_keys(state)
+        active_count = sum(1 for k in keys if k.status == "active")
+        if not is_master_admin and active_count >= MAX_USER_API_KEYS:
+            raise ValueError(
+                f"Maximum of {MAX_USER_API_KEYS} active API keys reached for your account. Revoke an unused key before creating another."
+            )
+
+        raw_secret = f"ipc_{secrets.token_hex(20)}"
+        key_hash = _sha256_hex(raw_secret)
+        entry = InternalApiKey(
+            id=f"key_{secrets.token_hex(6)}",
+            label=label,
+            key_prefix=raw_secret[:12],
+            key_hash=key_hash,
+            created_at=now_dt,
+        )
+        keys.append(entry)
+        self._tenant_hash_to_id[key_hash] = state.record.id
+        self._persist_tenant(state)
+        self._record_event("tenant", f'Created API key "{label}" for {state.record.user_id}', entry.key_prefix)
+        return ApiKeyCreateResponse(
+            key=self._to_public_api_key(entry),
+            api_key=raw_secret,
+            active_count=active_count + 1,
+            max_active_keys=None if is_master_admin else MAX_USER_API_KEYS,
+        )
+
+    def revoke_api_key(
+        self, principal: AuthPrincipal, key_id: str, target_tenant_id: str | None = None
+    ) -> ApiKeyListResponse:
+        clean_id = (key_id or "").strip()
+        now_dt = _utcnow()
+        if principal.role == "admin" and not target_tenant_id:
+            if not principal.is_master_admin:
+                raise PermissionError("Use your master admin key or ADMIN_LOGIN to revoke Admin App Keys.")
+            existing = self._admin_api_keys.get(clean_id)
+            if existing is None:
+                raise KeyError("API key not found")
+            if existing.status != "revoked":
+                existing.status = "revoked"
+                existing.revoked_at = now_dt
+                self._admin_key_hash_to_id.pop(existing.key_hash, None)
+                self._record_event("tenant", f'Admin revoked app key "{existing.label}"', existing.key_prefix)
+            return self.list_api_keys(principal)
+
+        is_master_admin = principal.role == "admin" and principal.is_master_admin
+        tenant_id = target_tenant_id if (is_master_admin and target_tenant_id) else principal.tenant_id
+        if not tenant_id or tenant_id not in self._tenants_by_id:
+            raise KeyError("Tenant not found")
+        state = self._tenants_by_id[tenant_id]
+        keys = self._ensure_tenant_keys(state)
+        target = next((k for k in keys if k.id == clean_id), None)
+        if target is None:
+            raise KeyError("API key not found on this account")
+        if target.status != "revoked":
+            target.status = "revoked"
+            target.revoked_at = now_dt
+            self._tenant_hash_to_id.pop(target.key_hash, None)
+            self._persist_tenant(state)
+            self._record_event("tenant", f'Revoked API key "{target.label}" for {state.record.user_id}', target.key_prefix)
+        return self.list_api_keys(principal, target_tenant_id)
 
     def list_tenants(self) -> list[TenantRecord]:
         self.purge_inactive_tenants(force=False)

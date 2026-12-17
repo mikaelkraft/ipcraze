@@ -87,6 +87,9 @@ REST API Contract (send header "Authorization: Bearer $IPCRAZE_API_KEY"):
 4. GET $IPCRAZE_API_BASE/pool
    - Purpose: Verify auth ("viewer.authenticated") and healthy pool size ("metrics.healthy_count").
 
+5. GET / POST $IPCRAZE_API_BASE/keys & DELETE $IPCRAZE_API_BASE/keys/:keyId
+   - Purpose: List, create, and revoke labeled app API keys on the authenticated account (max 5 active keys for user accounts; unlimited for Admin).
+
 Error Handling Rules:
 - On HTTP 429: honor the "Retry-After" response header with backoff.
 - On HTTP 503: pool is replenishing; retry with exponential backoff.
@@ -348,6 +351,22 @@ Authorization: Bearer $IPCRAZE_API_KEY`,
   "runtime": "nextjs-runtime",
   "viewer": { "authenticated": true, "role": "tenant", "proxies_redacted": true },
   "metrics": { "healthy_count": 48, "quarantined_count": 12, "median_latency_ms": 510 }
+}`,
+    },
+    {
+      method: 'POST',
+      path: '/keys',
+      auth: 'Bearer Key',
+      summary:
+        'Create a labeled, individually revocable API key for another app or platform (up to 5 active keys per regular user account; unlimited for Admin). List via GET /keys and revoke via DELETE /keys/:keyId.',
+      request: `{
+  "label": "Production API Worker"
+}`,
+      response: `{
+  "key": { "id": "key_a1b2c3d4e5f6", "label": "Production API Worker", "key_prefix": "ipc_9f4a21c8", "status": "active" },
+  "api_key": "ipc_...(shown_once)...",
+  "active_count": 2,
+  "max_active_keys": 5
 }`,
     },
   ];

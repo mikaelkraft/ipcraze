@@ -8,6 +8,9 @@ import zlib from 'node:zlib';
 import type {
   AlertTestResponse,
   AnonymityLevel,
+  ApiKeyCreateResponse,
+  ApiKeyListResponse,
+  ApiKeyRecord,
   AuditEvent,
   AuditEventKind,
   BillingStatus,
@@ -91,6 +94,18 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const VALID_PROVIDERS: PaymentProvider[] = ['stripe', 'paypal', 'flutterwave'];
 const MAX_PENDING_CHECKOUTS = 500;
 const MAX_PENDING_EMAILS = 200;
+export const MAX_USER_API_KEYS = 5;
+
+interface InternalApiKey {
+  id: string;
+  label: string;
+  key_prefix: string;
+  key_hash: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+  status: 'active' | 'revoked';
+}
 
 interface InternalTenant {
   id: string;
@@ -115,6 +130,7 @@ interface InternalTenant {
   relay_count: number;
   success_count: number;
   key_hash: string;
+  api_keys?: InternalApiKey[];
   passcode_salt: string | null;
   passcode_hash: string | null;
   passcode_vault: string | null;
@@ -163,6 +179,7 @@ interface PersistedState {
     successfulRelays?: number;
   };
   tenants?: InternalTenant[];
+  adminApiKeys?: InternalApiKey[];
   pendingEmails?: PendingEmailItem[];
   processedPaymentRefs?: string[];
   proxies?: Array<{
@@ -176,6 +193,8 @@ export interface AuthPrincipal {
   role: 'admin' | 'tenant';
   tenantId: string | null;
   name: string;
+  keyId?: string;
+  isMasterAdmin?: boolean;
 }
 
 function getAdminKey(): string {
@@ -1138,6 +1157,8 @@ class ProxyPoolEngine {
   private tenantsById = new Map<string, InternalTenant>();
   private tenantHashToId = new Map<string, string>();
   private tenantUserIdToId = new Map<string, string>();
+  private adminApiKeys = new Map<string, InternalApiKey>();
+  private adminKeyHashToId = new Map<string, string>();
   private rateLimiter = new BoundedRateLimiter();
 
   private echoUrl = process.env.ECHO_URL || 'https://api.ipify.org?format=json';
@@ -1263,6 +1284,8 @@ class ProxyPoolEngine {
       this.tenantsById.clear();
       this.tenantHashToId.clear();
       this.tenantUserIdToId.clear();
+      this.adminApiKeys.clear();
+      this.adminKeyHashToId.clear();
       this.proxies.clear();
       this.proxyAuth.clear();
       this.quarantine.clear();
@@ -1405,10 +1428,31 @@ class ProxyPoolEngine {
             passcode_vault: t.passcode_vault ?? null,
             recovery_token_salt: t.recovery_token_salt ?? null,
             recovery_token_hash: t.recovery_token_hash ?? null,
+            api_keys: Array.isArray(t.api_keys) ? t.api_keys : undefined,
           };
+          this.ensureTenantApiKeys(normalized);
           this.tenantsById.set(normalized.id, normalized);
-          this.tenantHashToId.set(normalized.key_hash, normalized.id);
+          this.registerTenantKeyHashes(normalized);
           this.tenantUserIdToId.set(normalized.user_id, normalized.id);
+        }
+      }
+      if (Array.isArray(parsed.adminApiKeys)) {
+        for (const k of parsed.adminApiKeys) {
+          if (!k || !k.id || !k.key_hash) continue;
+          const cleanKey: InternalApiKey = {
+            id: k.id,
+            label: k.label || 'Admin Key',
+            key_prefix: k.key_prefix || 'ipa_',
+            key_hash: k.key_hash,
+            created_at: k.created_at || new Date().toISOString(),
+            last_used_at: k.last_used_at ?? null,
+            revoked_at: k.revoked_at ?? null,
+            status: k.status === 'revoked' ? 'revoked' : 'active',
+          };
+          this.adminApiKeys.set(cleanKey.id, cleanKey);
+          if (cleanKey.status === 'active') {
+            this.adminKeyHashToId.set(cleanKey.key_hash, cleanKey.id);
+          }
         }
       }
       if (Array.isArray(parsed.pendingEmails)) {
@@ -1486,6 +1530,7 @@ class ProxyPoolEngine {
         successfulRelays: this.successfulRelays,
       },
       tenants: Array.from(this.tenantsById.values()),
+      adminApiKeys: Array.from(this.adminApiKeys.values()),
       pendingEmails: this.pendingEmails.slice(0, MAX_PENDING_EMAILS),
       processedPaymentRefs: Array.from(this.processedPaymentRefs).slice(-2000),
       proxies: Array.from(this.proxies.values()).map((record) => ({
@@ -1802,17 +1847,79 @@ class ProxyPoolEngine {
     return { billingStatus: 'paused', graceDaysRemaining: 0, shouldPause: true };
   }
 
+  private toPublicApiKey(k: InternalApiKey): ApiKeyRecord {
+    return {
+      id: k.id,
+      label: k.label,
+      key_prefix: k.key_prefix,
+      created_at: k.created_at,
+      last_used_at: k.last_used_at,
+      revoked_at: k.revoked_at,
+      status: k.status,
+    };
+  }
+
+  private ensureTenantApiKeys(t: InternalTenant): InternalApiKey[] {
+    if (!Array.isArray(t.api_keys) || t.api_keys.length === 0) {
+      t.api_keys = t.key_hash
+        ? [
+            {
+              id: `key_${crypto.createHash('sha256').update(t.key_hash).digest('hex').slice(0, 8)}`,
+              label: 'Primary Key',
+              key_prefix: t.key_prefix,
+              key_hash: t.key_hash,
+              created_at: t.created_at,
+              last_used_at: t.last_used_at,
+              revoked_at: null,
+              status: 'active',
+            },
+          ]
+        : [];
+    }
+    return t.api_keys;
+  }
+
+  private registerTenantKeyHashes(t: InternalTenant) {
+    const keys = this.ensureTenantApiKeys(t);
+    for (const k of keys) {
+      if (k.status === 'active' && k.key_hash) {
+        this.tenantHashToId.set(k.key_hash, t.id);
+      }
+    }
+  }
+
+  private unregisterTenantKeyHashes(t: InternalTenant) {
+    const keys = this.ensureTenantApiKeys(t);
+    for (const k of keys) {
+      if (k.key_hash) this.tenantHashToId.delete(k.key_hash);
+    }
+    if (t.key_hash) this.tenantHashToId.delete(t.key_hash);
+  }
+
+  private syncTenantPrimaryKey(t: InternalTenant) {
+    const keys = this.ensureTenantApiKeys(t);
+    const active = keys.find((k) => k.status === 'active');
+    if (active) {
+      t.key_hash = active.key_hash;
+      t.key_prefix = active.key_prefix;
+    }
+  }
+
   private toPublicTenant(t: InternalTenant, nowMs = Date.now()): TenantRecord {
     const inactiveDays = this.computeInactiveDays(t, nowMs);
     const { billingStatus, graceDaysRemaining, shouldPause } = this.computeBillingState(t, nowMs);
     const effectiveStatus: TenantRecord['status'] =
       t.status === 'evicted' ? 'evicted' : shouldPause ? 'paused' : t.status;
+    const keys = this.ensureTenantApiKeys(t);
+    const activeCount = keys.filter((k) => k.status === 'active').length;
     return {
       id: t.id,
       user_id: t.user_id,
       name: t.name,
       email: t.email,
       key_prefix: t.key_prefix,
+      active_key_count: activeCount,
+      api_keys: keys.map((k) => this.toPublicApiKey(k)),
       status: effectiveStatus,
       billing_status: billingStatus,
       plan_interval: t.plan_interval,
@@ -2233,21 +2340,51 @@ class ProxyPoolEngine {
   authenticateToken(token: string, requireAdmin = false): AuthPrincipal | null {
     if (!token) return null;
     if (timingSafeEqualStr(token, getAdminKey())) {
-      return { role: 'admin', tenantId: null, name: 'admin' };
+      return { role: 'admin', tenantId: null, name: 'admin', isMasterAdmin: true };
     }
     const adminLogin = getAdminLogin();
     if (adminLogin && timingSafeEqualStr(token, adminLogin)) {
-      return { role: 'admin', tenantId: null, name: 'admin' };
+      return { role: 'admin', tenantId: null, name: 'admin', isMasterAdmin: true };
     }
+
+    const tokenHash = sha256Hex(token);
+
+    // Unlimited revocable Admin App Keys work in both Personal and Team modes for API calls
+    const adminKeyId = this.adminKeyHashToId.get(tokenHash);
+    if (adminKeyId) {
+      const adminKey = this.adminApiKeys.get(adminKeyId);
+      if (adminKey && adminKey.status === 'active') {
+        if (requireAdmin) {
+          // Reserve destructive/master admin routes for PROXY_POOL_API_KEY / ADMIN_LOGIN
+          return null;
+        }
+        adminKey.last_used_at = new Date().toISOString();
+        this.persistState();
+        return {
+          role: 'admin',
+          tenantId: null,
+          name: `admin:${adminKey.label}`,
+          keyId: adminKey.id,
+          isMasterAdmin: false,
+        };
+      }
+    }
+
     if (requireAdmin || this.tenantMode !== 'team') {
       return null;
     }
     this.purgeInactiveTenants(false);
-    const tokenHash = sha256Hex(token);
     const tenantId = this.tenantHashToId.get(tokenHash);
     if (!tenantId) return null;
     const tenant = this.tenantsById.get(tenantId);
     if (!tenant || tenant.status === 'evicted') return null;
+
+    const tenantKeys = this.ensureTenantApiKeys(tenant);
+    const matchedKey = tenantKeys.find((k) => k.key_hash === tokenHash && k.status === 'active');
+    if (!matchedKey) {
+      this.tenantHashToId.delete(tokenHash);
+      return null;
+    }
 
     // Enforce 3-day grace period expiration pause for paid Team Mode subscriptions
     const { shouldPause } = this.computeBillingState(tenant);
@@ -2260,9 +2397,216 @@ class ProxyPoolEngine {
       return null;
     }
 
-    tenant.last_used_at = new Date().toISOString();
+    const nowIso = new Date().toISOString();
+    matchedKey.last_used_at = nowIso;
+    tenant.last_used_at = nowIso;
     this.persistState();
-    return { role: 'tenant', tenantId: tenant.id, name: tenant.name };
+    return { role: 'tenant', tenantId: tenant.id, name: tenant.name, keyId: matchedKey.id };
+  }
+
+  listApiKeys(principal: AuthPrincipal, targetTenantId?: string): ApiKeyListResponse {
+    if (principal.role === 'admin' && !targetTenantId) {
+      if (principal.isMasterAdmin === false) {
+        // Scoped admin app keys can see their own key info but master key manages all
+        const own = principal.keyId ? this.adminApiKeys.get(principal.keyId) : undefined;
+        const list = own ? [this.toPublicApiKey(own)] : [];
+        return {
+          role: 'admin',
+          owner_label: principal.name,
+          max_active_keys: null,
+          active_count: list.filter((k) => k.status === 'active').length,
+          keys: list,
+        };
+      }
+      const allKeys = Array.from(this.adminApiKeys.values())
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .map((k) => this.toPublicApiKey(k));
+      return {
+        role: 'admin',
+        owner_label: 'Admin (Unlimited)',
+        max_active_keys: null,
+        active_count: allKeys.filter((k) => k.status === 'active').length,
+        keys: allKeys,
+      };
+    }
+
+    const tenantId =
+      principal.role === 'admin' && principal.isMasterAdmin && targetTenantId
+        ? targetTenantId
+        : principal.tenantId;
+    if (!tenantId) {
+      throw new Error('Account not found');
+    }
+    const tenant = this.tenantsById.get(tenantId);
+    if (!tenant) {
+      throw new Error('Tenant not found');
+    }
+    const keys = this.ensureTenantApiKeys(tenant)
+      .slice()
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .map((k) => this.toPublicApiKey(k));
+    return {
+      role: principal.role,
+      owner_label: tenant.user_id,
+      max_active_keys: principal.role === 'admin' ? null : MAX_USER_API_KEYS,
+      active_count: keys.filter((k) => k.status === 'active').length,
+      keys,
+    };
+  }
+
+  createApiKey(
+    principal: AuthPrincipal,
+    rawLabel: string,
+    targetTenantId?: string
+  ): ApiKeyCreateResponse {
+    const label = (rawLabel || '').trim().slice(0, 48) || 'App Key';
+    const nowIso = new Date().toISOString();
+
+    // Admin creating an unlimited revocable Admin App Key
+    if (principal.role === 'admin' && !targetTenantId) {
+      if (principal.isMasterAdmin === false) {
+        throw new Error('Use your master admin key or ADMIN_LOGIN to mint additional Admin App Keys.');
+      }
+      const rawSecret = `ipa_${crypto.randomBytes(20).toString('hex')}`;
+      const keyHash = sha256Hex(rawSecret);
+      const entry: InternalApiKey = {
+        id: `key_${crypto.randomBytes(6).toString('hex')}`,
+        label,
+        key_prefix: rawSecret.slice(0, 12),
+        key_hash: keyHash,
+        created_at: nowIso,
+        last_used_at: null,
+        revoked_at: null,
+        status: 'active',
+      };
+      this.adminApiKeys.set(entry.id, entry);
+      this.adminKeyHashToId.set(keyHash, entry.id);
+      this.persistState();
+      this.recordEvent('tenant', `Admin created revocable app key "${label}"`, entry.key_prefix);
+      const activeCount = Array.from(this.adminApiKeys.values()).filter(
+        (k) => k.status === 'active'
+      ).length;
+      return {
+        key: this.toPublicApiKey(entry),
+        api_key: rawSecret,
+        active_count: activeCount,
+        max_active_keys: null,
+      };
+    }
+
+    const isMasterAdmin = principal.role === 'admin' && principal.isMasterAdmin !== false;
+    const tenantId = isMasterAdmin && targetTenantId ? targetTenantId : principal.tenantId;
+    if (!tenantId) {
+      throw new Error('Tenant account required');
+    }
+    const tenant = this.tenantsById.get(tenantId);
+    if (!tenant || tenant.status === 'evicted') {
+      throw new Error('Tenant account is inactive or evicted');
+    }
+    if (!isMasterAdmin) {
+      const { shouldPause } = this.computeBillingState(tenant);
+      if (shouldPause || tenant.status === 'paused') {
+        throw new Error('Account subscription is paused; renew before creating new API keys.');
+      }
+    }
+
+    const keys = this.ensureTenantApiKeys(tenant);
+    const activeCount = keys.filter((k) => k.status === 'active').length;
+    if (!isMasterAdmin && activeCount >= MAX_USER_API_KEYS) {
+      throw new Error(
+        `Maximum of ${MAX_USER_API_KEYS} active API keys reached for your account. Revoke an unused key before creating another.`
+      );
+    }
+
+    const rawSecret = `ipc_${crypto.randomBytes(20).toString('hex')}`;
+    const keyHash = sha256Hex(rawSecret);
+    const entry: InternalApiKey = {
+      id: `key_${crypto.randomBytes(6).toString('hex')}`,
+      label,
+      key_prefix: rawSecret.slice(0, 12),
+      key_hash: keyHash,
+      created_at: nowIso,
+      last_used_at: null,
+      revoked_at: null,
+      status: 'active',
+    };
+    keys.push(entry);
+    this.tenantHashToId.set(keyHash, tenant.id);
+    this.syncTenantPrimaryKey(tenant);
+    this.persistState();
+    this.syncCsvLedger();
+    this.recordEvent(
+      'tenant',
+      `${isMasterAdmin ? 'Admin' : `User ${tenant.user_id}`} created API key "${label}"`,
+      entry.key_prefix
+    );
+
+    return {
+      key: this.toPublicApiKey(entry),
+      api_key: rawSecret,
+      active_count: activeCount + 1,
+      max_active_keys: isMasterAdmin ? null : MAX_USER_API_KEYS,
+    };
+  }
+
+  revokeApiKey(
+    principal: AuthPrincipal,
+    keyId: string,
+    targetTenantId?: string
+  ): ApiKeyListResponse {
+    const cleanId = (keyId || '').trim();
+    if (!cleanId) {
+      throw new Error('Key ID is required');
+    }
+    const nowIso = new Date().toISOString();
+
+    if (principal.role === 'admin' && !targetTenantId) {
+      if (principal.isMasterAdmin === false) {
+        throw new Error('Use your master admin key or ADMIN_LOGIN to revoke Admin App Keys.');
+      }
+      const existing = this.adminApiKeys.get(cleanId);
+      if (!existing) {
+        throw new Error('API key not found');
+      }
+      if (existing.status !== 'revoked') {
+        existing.status = 'revoked';
+        existing.revoked_at = nowIso;
+        this.adminKeyHashToId.delete(existing.key_hash);
+        this.persistState();
+        this.recordEvent('tenant', `Admin revoked app key "${existing.label}"`, existing.key_prefix);
+      }
+      return this.listApiKeys(principal);
+    }
+
+    const isMasterAdmin = principal.role === 'admin' && principal.isMasterAdmin !== false;
+    const tenantId = isMasterAdmin && targetTenantId ? targetTenantId : principal.tenantId;
+    if (!tenantId) {
+      throw new Error('Tenant account required');
+    }
+    const tenant = this.tenantsById.get(tenantId);
+    if (!tenant) {
+      throw new Error('Tenant not found');
+    }
+
+    const keys = this.ensureTenantApiKeys(tenant);
+    const target = keys.find((k) => k.id === cleanId);
+    if (!target) {
+      throw new Error('API key not found on this account');
+    }
+    if (target.status !== 'revoked') {
+      target.status = 'revoked';
+      target.revoked_at = nowIso;
+      this.tenantHashToId.delete(target.key_hash);
+      this.syncTenantPrimaryKey(tenant);
+      this.persistState();
+      this.syncCsvLedger();
+      this.recordEvent(
+        'tenant',
+        `${isMasterAdmin ? 'Admin' : `User ${tenant.user_id}`} revoked API key "${target.label}"`,
+        target.key_prefix
+      );
+    }
+    return this.listApiKeys(principal, targetTenantId);
   }
 
   listTenants(): TenantRecord[] {
@@ -2430,9 +2774,28 @@ class ProxyPoolEngine {
           newRecoveryToken = rec.raw;
         }
 
-        this.tenantHashToId.delete(existing.key_hash);
+        const keys = this.ensureTenantApiKeys(existing);
+        const primaryKey = keys.find((k) => k.status === 'active');
+        if (primaryKey) {
+          this.tenantHashToId.delete(primaryKey.key_hash);
+          primaryKey.status = 'revoked';
+          primaryKey.revoked_at = new Date().toISOString();
+        } else {
+          this.tenantHashToId.delete(existing.key_hash);
+        }
         const newSecret = `ipc_${crypto.randomBytes(20).toString('hex')}`;
         const newHash = sha256Hex(newSecret);
+        const nowIso = new Date().toISOString();
+        keys.push({
+          id: `key_${crypto.randomBytes(6).toString('hex')}`,
+          label: primaryKey ? primaryKey.label : 'Primary Key',
+          key_prefix: newSecret.slice(0, 12),
+          key_hash: newHash,
+          created_at: nowIso,
+          last_used_at: null,
+          revoked_at: null,
+          status: 'active',
+        });
         existing.key_hash = newHash;
         existing.key_prefix = newSecret.slice(0, 12);
         if (optionalName && optionalName.trim()) {
@@ -2723,6 +3086,23 @@ class ProxyPoolEngine {
       existing.grace_until = new Date(newGraceMs).toISOString();
       existing.key_hash = keyHash;
       existing.key_prefix = rawSecret.slice(0, 12);
+      const existingKeys = this.ensureTenantApiKeys(existing);
+      const primaryKey = existingKeys.find((k) => k.status === 'active');
+      if (primaryKey) {
+        this.tenantHashToId.delete(primaryKey.key_hash);
+        primaryKey.status = 'revoked';
+        primaryKey.revoked_at = new Date(nowMs).toISOString();
+      }
+      existingKeys.push({
+        id: `key_${crypto.randomBytes(6).toString('hex')}`,
+        label: 'Primary Key',
+        key_prefix: rawSecret.slice(0, 12),
+        key_hash: keyHash,
+        created_at: new Date(nowMs).toISOString(),
+        last_used_at: null,
+        revoked_at: null,
+        status: 'active',
+      });
       existing.recovery_token_salt = recovery.salt;
       existing.recovery_token_hash = recovery.hash;
       existing.passcode_salt = intent.passcodeSalt;
@@ -3202,8 +3582,28 @@ class ProxyPoolEngine {
     tenant.recovery_token_salt = newRecovery.salt;
     tenant.recovery_token_hash = newRecovery.hash;
     tenant.key_hash = newKeyHash;
+    this.unregisterTenantKeyHashes(tenant);
+    const nowReinstIso = new Date().toISOString();
+    const oldKeys = this.ensureTenantApiKeys(tenant);
+    for (const k of oldKeys) {
+      if (k.status === 'active') {
+        k.status = 'revoked';
+        k.revoked_at = nowReinstIso;
+      }
+    }
+    oldKeys.push({
+      id: `key_${crypto.randomBytes(6).toString('hex')}`,
+      label: 'Primary Key',
+      key_prefix: newSecret.slice(0, 12),
+      key_hash: newKeyHash,
+      created_at: nowReinstIso,
+      last_used_at: null,
+      revoked_at: null,
+      status: 'active',
+    });
+    tenant.key_hash = newKeyHash;
     tenant.key_prefix = newSecret.slice(0, 12);
-    tenant.last_reinstatement_at = new Date().toISOString();
+    tenant.last_reinstatement_at = nowReinstIso;
     this.tenantHashToId.set(newKeyHash, tenant.id);
 
     if (tenant.email) {
@@ -3259,6 +3659,7 @@ class ProxyPoolEngine {
     tenant.status = 'evicted';
     tenant.evicted_at = new Date().toISOString();
     tenant.evict_reason = reason;
+    this.unregisterTenantKeyHashes(tenant);
     this.persistState();
     this.syncCsvLedger();
     this.recordEvent('tenant', `Evicted tenant ${tenant.user_id}`, reason);
@@ -3274,6 +3675,7 @@ class ProxyPoolEngine {
     tenant.evicted_at = null;
     tenant.evict_reason = null;
     tenant.last_used_at = new Date().toISOString();
+    this.registerTenantKeyHashes(tenant);
     this.persistState();
     this.syncCsvLedger();
     this.recordEvent('tenant', `Restored tenant ${tenant.user_id}`);

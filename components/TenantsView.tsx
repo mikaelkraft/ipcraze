@@ -35,6 +35,7 @@ import type {
 import ReinstatementModal from './ReinstatementModal';
 import WorkspaceAdminPanel from './WorkspaceAdminPanel';
 import ExternalApiPlugCard from './ExternalApiPlugCard';
+import ApiKeysManagerCard from './ApiKeysManagerCard';
 
 interface PaymentReturnInfo {
   status: string;
@@ -1079,6 +1080,12 @@ export default function TenantsView({
           </div>
         )}
       </section>
+
+      {/* 2A. Multi-App Revocable API Keys (Max 5 for users, Unlimited for Admin) */}
+      <ApiKeysManagerCard
+        apiBaseUrl={normalizedBase}
+        activeKey={selfResult?.api_key || apiKey}
+      />
 
       {/* 2B. External App API Integration Card */}
       <ExternalApiPlugCard

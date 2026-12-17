@@ -12,6 +12,9 @@ from .config import DEFAULT_PROXY_SOURCES, settings
 from .gateway import ForwardProxyGateway
 from .models import (
     AlertTestResponse,
+    ApiKeyCreateRequest,
+    ApiKeyCreateResponse,
+    ApiKeyListResponse,
     CsvLedgerRow,
     EvictRequest,
     EvictResponse,
@@ -463,6 +466,51 @@ async def import_proxies(
             detail="Admin PROXY_POOL_API_KEY required to import proxies while Pool Visibility is set to Admin Only.",
         )
     return await pool_manager.import_proxies(payload.entries, payload.validate_now)
+
+
+@app.get("/v1/keys", response_model=ApiKeyListResponse)
+async def list_api_keys(
+    tenant_id: str | None = None,
+    principal: AuthPrincipal = Depends(require_auth),
+) -> ApiKeyListResponse:
+    try:
+        return pool_manager.list_api_keys(principal, target_tenant_id=tenant_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@app.post("/v1/keys", response_model=ApiKeyCreateResponse, status_code=status.HTTP_201_CREATED)
+async def create_api_key(
+    payload: ApiKeyCreateRequest,
+    principal: AuthPrincipal = Depends(require_auth),
+) -> ApiKeyCreateResponse:
+    try:
+        return pool_manager.create_api_key(
+            principal, payload.label, target_tenant_id=payload.tenant_id
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except ValueError as exc:
+        code = (
+            status.HTTP_409_CONFLICT
+            if "Maximum of" in str(exc)
+            else status.HTTP_400_BAD_REQUEST
+        )
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+
+
+@app.delete("/v1/keys/{key_id}", response_model=ApiKeyListResponse)
+async def revoke_api_key(
+    key_id: str,
+    tenant_id: str | None = None,
+    principal: AuthPrincipal = Depends(require_auth),
+) -> ApiKeyListResponse:
+    try:
+        return pool_manager.revoke_api_key(principal, key_id, target_tenant_id=tenant_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 @app.post("/v1/relay", response_model=RelayResponse)

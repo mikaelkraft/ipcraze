@@ -196,7 +196,7 @@ export default function ApiKeysManagerCard({
               </span>
             )}
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
+          <p className="text-xs text-slate-700 dark:text-slate-300">
             {isUnlimited
               ? 'Admin accounts can create unlimited labeled app keys and revoke any individual key instantly without touching your master login or other apps.'
               : 'Create up to 5 separate labeled keys under your account (one per app or platform) and revoke any individual key anytime without affecting the others.'}
@@ -281,7 +281,7 @@ export default function ApiKeysManagerCard({
       {data && data.keys.length > 0 ? (
         <div className="overflow-x-auto rounded-lg border border-slate-200/80 dark:border-slate-800">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50/80 dark:bg-slate-900/60 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <thead className="bg-slate-50/80 dark:bg-slate-900/60 text-[11px] uppercase tracking-wider text-slate-700 dark:text-slate-300">
               <tr>
                 <th className="px-3.5 py-2.5 font-semibold">Label</th>
                 <th className="px-3.5 py-2.5 font-semibold">Prefix</th>
@@ -310,16 +310,16 @@ export default function ApiKeysManagerCard({
                         className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                           isActive
                             ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                            : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                            : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                         }`}
                       >
                         {isActive ? 'Active' : 'Revoked'}
                       </span>
                     </td>
-                    <td className="px-3.5 py-2.5 text-slate-500 dark:text-slate-400 hidden sm:table-cell">
+                    <td className="px-3.5 py-2.5 text-slate-700 dark:text-slate-300 hidden sm:table-cell">
                       {formatShortDate(k.created_at)}
                     </td>
-                    <td className="px-3.5 py-2.5 text-slate-500 dark:text-slate-400 hidden md:table-cell">
+                    <td className="px-3.5 py-2.5 text-slate-700 dark:text-slate-300 hidden md:table-cell">
                       {formatShortDate(k.last_used_at)}
                     </td>
                     <td className="px-3.5 py-2.5 text-right">
@@ -338,7 +338,7 @@ export default function ApiKeysManagerCard({
                           Revoke
                         </button>
                       ) : (
-                        <span className="font-mono text-[10px] text-slate-400">
+                        <span className="font-mono text-[10px] text-slate-600 dark:text-slate-300">
                           {formatShortDate(k.revoked_at)}
                         </span>
                       )}
@@ -351,7 +351,7 @@ export default function ApiKeysManagerCard({
         </div>
       ) : (
         !loading && (
-          <p className="rounded-lg border border-dashed border-slate-300/70 dark:border-slate-700/70 px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
+          <p className="rounded-lg border border-dashed border-slate-300/70 dark:border-slate-700/70 px-4 py-3 text-xs text-slate-700 dark:text-slate-300">
             No additional app keys minted yet. Create your first labeled key above to connect an external app independently.
           </p>
         )

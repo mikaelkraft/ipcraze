@@ -239,7 +239,7 @@ export default function ApiRelayTester({
           <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
             API Relay & Lease Tester
           </h2>
-          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-sm text-slate-700 dark:text-slate-300">
             Test single-call automatic failover via{' '}
             <code className="font-mono text-xs text-orange-600 dark:text-orange-400">
               POST /relay
@@ -278,7 +278,7 @@ export default function ApiRelayTester({
         >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             <div className="sm:col-span-1">
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
                 Method
               </label>
               <select
@@ -292,11 +292,11 @@ export default function ApiRelayTester({
               </select>
             </div>
             <div className="sm:col-span-3">
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
                 Target URL
               </label>
               <div className="relative">
-                <Globe className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <Globe className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-600 dark:text-slate-300" />
                 <input
                   type="url"
                   required
@@ -310,7 +310,7 @@ export default function ApiRelayTester({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
               Protocol Filter (leave empty for any)
             </label>
             <div className="flex flex-wrap gap-2">
@@ -336,7 +336,7 @@ export default function ApiRelayTester({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
                 Anonymity
               </label>
               <select
@@ -351,7 +351,7 @@ export default function ApiRelayTester({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
                 Country (ISO-2)
               </label>
               <input
@@ -364,7 +364,7 @@ export default function ApiRelayTester({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
                 Sticky Session ID
               </label>
               <input
@@ -379,7 +379,7 @@ export default function ApiRelayTester({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
                 Max Failover Attempts (1–5)
               </label>
               <input
@@ -392,7 +392,7 @@ export default function ApiRelayTester({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
                 Timeout Seconds (1–15)
               </label>
               <input
@@ -408,7 +408,7 @@ export default function ApiRelayTester({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
                 Retry on Status Codes
               </label>
               <input
@@ -431,7 +431,7 @@ export default function ApiRelayTester({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
               Custom Headers (JSON)
             </label>
             <textarea
@@ -444,7 +444,7 @@ export default function ApiRelayTester({
 
           {method === 'POST' && (
             <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
                 POST Request Body
               </label>
               <textarea
@@ -497,7 +497,7 @@ export default function ApiRelayTester({
         <div className="space-y-4 lg:col-span-5">
           <div className="rounded-2xl border border-slate-200/75 bg-white/55 p-5 shadow-xs backdrop-blur-md dark:border-sky-400/15 dark:bg-[#070f1d]/45">
             <div className="mb-3 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
                 <Terminal className="h-3.5 w-3.5 text-orange-500" />
                 cURL Command
               </div>
@@ -522,25 +522,25 @@ export default function ApiRelayTester({
               </h3>
               <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
                 <div>
-                  <dt className="text-slate-500 dark:text-slate-400">Proxy URL</dt>
+                  <dt className="text-slate-700 dark:text-slate-300">Proxy URL</dt>
                   <dd className="break-all font-mono font-semibold text-slate-900 dark:text-slate-100">
                     {leaseResult.proxy_url}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-500 dark:text-slate-400">Latency</dt>
+                  <dt className="text-slate-700 dark:text-slate-300">Latency</dt>
                   <dd className="font-mono font-semibold text-slate-900 dark:text-slate-100">
                     {leaseResult.latency_ms} ms
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-500 dark:text-slate-400">Exit IP / Country</dt>
+                  <dt className="text-slate-700 dark:text-slate-300">Exit IP / Country</dt>
                   <dd className="font-mono text-slate-900 dark:text-slate-100">
                     {leaseResult.exit_ip ?? 'n/a'} {leaseResult.country ? `(${leaseResult.country})` : ''}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-500 dark:text-slate-400">Anonymity</dt>
+                  <dt className="text-slate-700 dark:text-slate-300">Anonymity</dt>
                   <dd className="capitalize text-slate-900 dark:text-slate-100">
                     {leaseResult.anonymity}
                   </dd>
@@ -561,13 +561,13 @@ export default function ApiRelayTester({
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
                 <div className="rounded-lg bg-slate-50 p-2.5 dark:bg-slate-950">
-                  <div className="text-slate-500 dark:text-slate-400">Proxy Used</div>
+                  <div className="text-slate-700 dark:text-slate-300">Proxy Used</div>
                   <div className="truncate font-mono font-semibold text-slate-900 dark:text-slate-100">
                     {relayResult.proxy_id}
                   </div>
                 </div>
                 <div className="rounded-lg bg-slate-50 p-2.5 dark:bg-slate-950">
-                  <div className="text-slate-500 dark:text-slate-400">Latency / Attempts</div>
+                  <div className="text-slate-700 dark:text-slate-300">Latency / Attempts</div>
                   <div className="font-mono font-semibold text-slate-900 dark:text-slate-100">
                     {relayResult.latency_ms} ms ({relayResult.attempts}x)
                   </div>
@@ -579,7 +579,7 @@ export default function ApiRelayTester({
                 </p>
               )}
               <div className="mt-3">
-                <div className="mb-1 flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <div className="mb-1 flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
                   <span>
                     {relayResult.body !== undefined ? 'Decoded Response Body' : 'Body Preview'}
                   </span>

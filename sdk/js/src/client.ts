@@ -147,11 +147,12 @@ export class IPcrazeClient {
 
   /**
    * Triggers a pool replenishment sweep (`POST /pool/replenish`).
+   * Rate-limited to once every 2 hours for visitors/tenants and once every 5 minutes for Admin.
    */
   public async replenish(): Promise<ReplenishResponse> {
     return this.request<ReplenishResponse>('/pool/replenish', {
       method: 'POST',
-      requireAuth: true,
+      requireAuth: false,
     });
   }
 

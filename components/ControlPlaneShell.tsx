@@ -823,7 +823,7 @@ export default function ControlPlaneShell({
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     active
                       ? 'bg-white text-[#f05e0c] shadow-xs dark:bg-slate-800 dark:text-orange-400'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
@@ -973,7 +973,7 @@ export default function ControlPlaneShell({
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 pt-3 dark:border-slate-800">
                 <div className="flex items-center gap-2 text-xs">
-                  <span className="text-slate-500 dark:text-slate-400">Text Size:</span>
+                  <span className="text-slate-700 dark:text-slate-300">Text Size:</span>
                   {(['sm', 'md', 'lg'] as const).map((sz) => (
                     <button
                       key={sz}
@@ -1047,7 +1047,7 @@ export default function ControlPlaneShell({
                 {selectedLocation.name}
                 {selectedLocation.isHub ? `, ${selectedLocation.country}` : ''}
               </span>
-              <span className="hidden font-mono text-[11px] text-slate-500 dark:text-sky-300 sm:inline">
+              <span className="hidden font-mono text-[11px] text-slate-700 dark:text-sky-300 sm:inline">
                 ({Math.abs(selectedLocation.lat).toFixed(1)}°
                 {selectedLocation.lat >= 0 ? 'N' : 'S'},{' '}
                 {Math.abs(selectedLocation.lon).toFixed(1)}°
@@ -1060,7 +1060,7 @@ export default function ControlPlaneShell({
                   setFocusHubName(null);
                 }}
                 aria-label="Clear selected globe location"
-                className="ml-0.5 rounded-full p-0.5 text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-white"
+                className="ml-0.5 rounded-full p-0.5 text-slate-600 dark:text-slate-300 transition-colors hover:bg-slate-200/70 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-white"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -1229,7 +1229,7 @@ export default function ControlPlaneShell({
       </main>
 
       {/* Minimal Footer with Real Page Links (balanced across all font scales) */}
-      <footer className="relative z-10 border-t border-slate-200/70 bg-white/50 py-4 text-xs text-slate-600 backdrop-blur-md dark:border-sky-400/15 dark:bg-[#050b14]/50 dark:text-slate-400">
+      <footer className="relative z-10 border-t border-slate-200/70 bg-white/50 py-4 text-xs text-slate-600 backdrop-blur-md dark:border-sky-400/15 dark:bg-[#050b14]/50 dark:text-slate-300">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0">
             <Link
@@ -1250,7 +1250,7 @@ export default function ControlPlaneShell({
             <span aria-hidden="true" className="hidden sm:inline shrink-0 text-slate-400">
               ·
             </span>
-            <span className="min-w-0 leading-snug text-slate-500 dark:text-slate-400">
+            <span className="min-w-0 leading-snug text-slate-700 dark:text-slate-300">
               Rotating Proxy Pool &amp; Control Plane
             </span>
           </div>

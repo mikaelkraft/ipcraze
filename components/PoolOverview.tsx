@@ -70,7 +70,7 @@ function getAnonymityTone(level: ProxyRecord['anonymity']): { label: string; cla
     case 'transparent':
       return { label: 'Transparent', className: 'text-red-700 dark:text-red-400' };
     default:
-      return { label: 'Unknown', className: 'text-slate-500 dark:text-slate-400' };
+      return { label: 'Unknown', className: 'text-slate-700 dark:text-slate-300' };
   }
 }
 
@@ -207,7 +207,7 @@ export default function PoolOverview({
         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800 rounded-xl border border-slate-200/75 dark:border-sky-400/15 bg-white/55 dark:bg-[#070f1d]/45 backdrop-blur-md"
       >
         <div className="px-5 py-4">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
             Healthy Proxies
           </div>
           <div className="mt-1.5 flex items-baseline justify-between gap-2">
@@ -227,7 +227,7 @@ export default function PoolOverview({
         </div>
 
         <div className="px-5 py-4">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
             Median Echo Latency
           </div>
           <div className="mt-1.5 flex items-baseline justify-between gap-2">
@@ -236,35 +236,35 @@ export default function PoolOverview({
                 ? `${metrics.median_latency_ms} ms`
                 : '—'}
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+            <span className="text-xs text-slate-700 dark:text-slate-300 font-mono tabular-nums">
               Max {snapshot?.config.validation_timeout_sec ?? 4.0}s
             </span>
           </div>
         </div>
 
         <div className="px-5 py-4">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
             Quarantined IPs
           </div>
           <div className="mt-1.5 flex items-baseline justify-between gap-2">
             <span className="font-mono text-2xl font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
               {loading && !metrics ? '—' : (metrics?.quarantined_count ?? 0)}
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+            <span className="text-xs text-slate-700 dark:text-slate-300 font-mono tabular-nums">
               {metrics?.total_evictions ?? 0} total evicted
             </span>
           </div>
         </div>
 
         <div className="px-5 py-4">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
             Leases & Relay Rate
           </div>
           <div className="mt-1.5 flex items-baseline justify-between gap-2">
             <span className="font-mono text-2xl font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
               {metrics?.total_leases ?? 0}
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+            <span className="text-xs text-slate-700 dark:text-slate-300 font-mono tabular-nums">
               Relay success {relayRate}
             </span>
           </div>
@@ -284,7 +284,7 @@ export default function PoolOverview({
             <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
               Scrape Public Directories
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
               Click Run Replenishment to gather HTTP, HTTPS, and SOCKS5 candidates from built-in open sources or your own lists.
             </p>
           </div>
@@ -295,7 +295,7 @@ export default function PoolOverview({
             <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
               Echo Probe & Auto Switch
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
               Auto mode tests HTTP proxies over HTTP and TLS/SOCKS5 over HTTPS within your strict 3–5s timeout budget.
             </p>
           </div>
@@ -306,7 +306,7 @@ export default function PoolOverview({
             <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
               Lease via Bearer API
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
               External apps request fast proxies via <span className="font-mono">/v1/proxies/lease</span> and instantly drop dead nodes.
             </p>
           </div>
@@ -328,7 +328,7 @@ export default function PoolOverview({
                     <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                       Live Proxy Endpoints Locked — Authentication Required
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                    <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-300">
                       Pool health metrics and latency remain live as proof of capacity, while real IP:PORT addresses, exit IPs, probing, and imports are stripped server-side until you authenticate.
                     </p>
                     {apiKey.trim().length > 0 && snapshot?.viewer && !snapshot.viewer.authenticated && (
@@ -383,7 +383,7 @@ export default function PoolOverview({
                     <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                       Team Key Active — API-Only Pool Protection Enabled
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                    <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-300">
                       Your key is authenticated for rotating leases (<span className="font-mono">/v1/proxies/lease</span>), relay failover (<span className="font-mono">/v1/relay</span>), and the <span className="font-mono">:8080</span> gateway. Bulk table endpoints and manual row probes are Admin-only on this server.
                     </p>
                   </div>
@@ -405,7 +405,7 @@ export default function PoolOverview({
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative w-full sm:w-64">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600 dark:text-slate-300"
                 aria-hidden="true"
               />
               <input
@@ -435,7 +435,7 @@ export default function PoolOverview({
                   className={`rounded-md px-2.5 sm:px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     protocolFilter === proto
                       ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   {proto === 'all' ? 'All Protocols' : proto.toUpperCase()}
@@ -455,7 +455,7 @@ export default function PoolOverview({
               }
               className="flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-900 p-1"
             >
-              <span className="px-2 text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              <span className="px-2 text-[11px] font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
                 Echo
               </span>
               {(['auto', 'http', 'https'] as const).map((mode) => {
@@ -476,7 +476,7 @@ export default function PoolOverview({
                     className={`rounded-md px-2.5 py-1 text-xs font-medium uppercase transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 ${
                       active
                         ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                   >
                     {mode}
@@ -517,7 +517,7 @@ export default function PoolOverview({
               <label htmlFor="proxy-import-input" className="text-xs font-medium text-slate-700 dark:text-slate-300">
                 Paste custom or authenticated proxies (one per line, optional <span className="font-mono">user:pass@</span>)
               </label>
-              <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={validateOnImport}
@@ -536,7 +536,7 @@ export default function PoolOverview({
               className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 font-mono text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#f05e0c] focus:outline-none"
             />
             <div className="flex items-center justify-between gap-3">
-              <div className="text-xs text-slate-600 dark:text-slate-400">
+              <div className="text-xs text-slate-700 dark:text-slate-300">
                 {importFeedback ?? 'Supports HTTP, HTTPS, SOCKS4, and SOCKS5 IPv4 endpoints (with optional credentials).'}
               </div>
               <div className="flex items-center gap-2">
@@ -575,7 +575,7 @@ export default function PoolOverview({
             <h3 className="mt-3 font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
               {proxies.length === 0 ? 'No validated proxies in active pool' : 'No proxies match current filters'}
             </h3>
-            <p className="mt-1 max-w-md text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 max-w-md text-xs text-slate-700 dark:text-slate-300">
               {proxies.length === 0
                 ? 'Run an ingestion and echo validation pass to scrape public directories and admit surviving endpoints within your timeout budget.'
                 : 'Clear your search query or switch the protocol filter back to All Protocols.'}
@@ -603,7 +603,7 @@ export default function PoolOverview({
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400">
+                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 text-slate-700 dark:text-slate-300">
                   <th className="px-5 py-2.5 font-medium">Proxy Endpoint</th>
                   <th className="px-4 py-2.5 font-medium">Protocol</th>
                   <th className="px-4 py-2.5 font-medium">Anonymity</th>
@@ -632,7 +632,7 @@ export default function PoolOverview({
                     >
                       <td className="px-5 py-2 font-mono text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
                         {isRowLocked ? (
-                          <span className="inline-flex items-center gap-1.5 text-slate-400 dark:text-slate-500 select-none">
+                          <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 select-none">
                             <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
                             <span>•••.•••.•••.•••:••••</span>
                           </span>
@@ -651,7 +651,7 @@ export default function PoolOverview({
                                 }
                               }}
                               title="Copy proxy URL"
-                              className="rounded p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                              className="rounded p-0.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                             >
                               {copiedProxyId === proxy.id ? (
                                 <Check className="h-3 w-3 text-emerald-500" />
@@ -672,7 +672,7 @@ export default function PoolOverview({
                           </span>
                         )}
                         {proxy.country && (
-                          <span className="ml-2 text-[10px] font-medium uppercase text-slate-500 dark:text-slate-400">
+                          <span className="ml-2 text-[10px] font-medium uppercase text-slate-700 dark:text-slate-300">
                             {proxy.country}
                           </span>
                         )}
@@ -685,7 +685,7 @@ export default function PoolOverview({
                       </td>
                       <td className="px-4 py-2 font-mono text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
                         {isRowLocked ? (
-                          <span className="text-slate-400 dark:text-slate-500 select-none">Locked</span>
+                          <span className="text-slate-600 dark:text-slate-300 select-none">Locked</span>
                         ) : (
                           proxy.exit_ip ?? '—'
                         )}
@@ -698,7 +698,7 @@ export default function PoolOverview({
                       <td className="px-4 py-2 text-right font-mono text-slate-700 dark:text-slate-300 tabular-nums whitespace-nowrap">
                         {proxy.success_count}
                       </td>
-                      <td className="px-4 py-2 text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                      <td className="px-4 py-2 text-slate-700 dark:text-slate-300 tabular-nums whitespace-nowrap">
                         {formatRelativeTime(proxy.last_checked_at)}
                       </td>
                       <td className="px-5 py-2 text-right whitespace-nowrap">
@@ -796,13 +796,13 @@ export default function PoolOverview({
           <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
             Recent Lifecycle Events
           </h2>
-          <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+          <span className="text-xs text-slate-700 dark:text-slate-300 font-mono tabular-nums">
             Bounded ring buffer · {snapshot?.events.length ?? 0} entries
           </span>
         </div>
 
         {!snapshot || snapshot.events.length === 0 ? (
-          <div className="px-5 py-6 text-xs text-slate-500 dark:text-slate-400">
+          <div className="px-5 py-6 text-xs text-slate-700 dark:text-slate-300">
             No lifecycle events recorded yet.
           </div>
         ) : (
@@ -825,11 +825,11 @@ export default function PoolOverview({
                       <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
                         ·
                       </span>
-                      <span className="font-mono text-slate-500 dark:text-slate-400">{evt.detail}</span>
+                      <span className="font-mono text-slate-700 dark:text-slate-300">{evt.detail}</span>
                     </>
                   )}
                 </div>
-                <span className="font-mono text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
+                <span className="font-mono text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
                   {new Date(evt.timestamp).toLocaleTimeString()}
                 </span>
               </li>

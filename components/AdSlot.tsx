@@ -114,7 +114,7 @@ export default function AdSlot({ placement, config, viewerRole }: AdSlotProps) {
         aria-label="Advertisement"
         className="rounded-xl border border-slate-200/70 dark:border-sky-400/15 bg-white/45 dark:bg-[#070f1d]/40 backdrop-blur-md p-3 shadow-xs"
       >
-        <div className="mb-1 text-[10px] leading-none text-slate-400 dark:text-slate-500">
+        <div className="mb-1 text-[10px] leading-none text-slate-600 dark:text-slate-300">
           ads
         </div>
         <ins
@@ -133,7 +133,7 @@ export default function AdSlot({ placement, config, viewerRole }: AdSlotProps) {
       aria-label="Sponsored partner"
       className="rounded-xl border border-slate-200/75 dark:border-sky-400/20 bg-white/55 dark:bg-[#070f1d]/45 backdrop-blur-md p-4 shadow-xs transition-colors hover:border-orange-300/80 dark:hover:border-orange-400/40"
     >
-      <div className="mb-1.5 text-[10px] leading-none text-slate-400 dark:text-slate-500">
+      <div className="mb-1.5 text-[10px] leading-none text-slate-600 dark:text-slate-300">
         sponsored
       </div>
       <a

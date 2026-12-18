@@ -1,6 +1,6 @@
 {
   "name": "ipcraze",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Zero-dependency TypeScript/JavaScript SDK and CLI for IPcraze rotating proxy pools, HTTPS relays, sticky sessions, and revocable API keys.",
   "keywords": [
     "ipcraze",

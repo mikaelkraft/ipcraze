@@ -28,6 +28,18 @@
   a[href] {
     cursor: pointer;
   }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #475569;
+    opacity: 1;
+  }
+
+  .dark input::placeholder,
+  .dark textarea::placeholder {
+    color: #94a3b8;
+    opacity: 1;
+  }
 }
 
 /* Subtle custom scrollbars */

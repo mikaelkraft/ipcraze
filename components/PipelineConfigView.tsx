@@ -412,7 +412,7 @@ function PipelineConfigForm({
           <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
             Validation & Watermark Policy
           </h2>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-xs text-slate-700 dark:text-slate-300">
             Configure strict echo-endpoint timeout bounds (3.0–5.0s), background health sweeps, sticky sessions, and tenant rate-limit quotas.
           </p>
         </div>
@@ -467,7 +467,7 @@ function PipelineConfigForm({
                   }`}
                 >
                   <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">{opt.title}</div>
-                  <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{opt.desc}</div>
+                  <div className="mt-0.5 text-[11px] text-slate-700 dark:text-slate-300">{opt.desc}</div>
                 </button>
               ))}
             </div>
@@ -478,7 +478,7 @@ function PipelineConfigForm({
               <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Pool Table Endpoint Visibility (Anti-Bypass Protection)
               </span>
-              <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+              <span className="text-[11px] font-mono text-slate-700 dark:text-slate-300">
                 Env: POOL_VISIBILITY
               </span>
             </div>
@@ -508,7 +508,7 @@ function PipelineConfigForm({
                   }`}
                 >
                   <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">{opt.title}</div>
-                  <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">{opt.desc}</div>
+                  <div className="mt-0.5 text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">{opt.desc}</div>
                 </button>
               ))}
             </div>
@@ -533,7 +533,7 @@ function PipelineConfigForm({
               onChange={(e) => setTimeoutSec(Number(e.target.value))}
               className="mt-2.5 w-full accent-[#f05e0c]"
             />
-            <div className="mt-1 flex justify-between text-[11px] font-mono text-slate-400 dark:text-slate-500">
+            <div className="mt-1 flex justify-between text-[11px] font-mono text-slate-600 dark:text-slate-300">
               <span>3.0s strict</span>
               <span>5.0s ceiling</span>
             </div>
@@ -674,7 +674,7 @@ function PipelineConfigForm({
                     className={`rounded-lg border px-3 py-1.5 font-mono text-xs uppercase transition-colors ${
                       active
                         ? 'border-[#f05e0c] bg-orange-50 dark:bg-orange-950/50 text-[#d94e04] dark:text-orange-300 font-semibold'
-                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
                   >
                     {proto}
@@ -695,7 +695,7 @@ function PipelineConfigForm({
               <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                 Pool Exhaustion Alerts (Telegram &amp; Discord)
               </h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-xs text-slate-700 dark:text-slate-300">
                 Configure Telegram Bot API, a Discord Webhook URL, or both to receive instant alerts whenever healthy proxy count drops to 0.
               </p>
             </div>
@@ -706,7 +706,7 @@ function PipelineConfigForm({
               className={
                 config?.telegram_configured
                   ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-slate-400 dark:text-slate-500'
+                  : 'text-slate-600 dark:text-slate-300'
               }
             >
               Telegram: {config?.telegram_configured ? 'Active' : 'Off'}
@@ -715,7 +715,7 @@ function PipelineConfigForm({
               className={
                 config?.discord_configured
                   ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-slate-400 dark:text-slate-500'
+                  : 'text-slate-600 dark:text-slate-300'
               }
             >
               Discord: {config?.discord_configured ? 'Active' : 'Off'}
@@ -765,7 +765,7 @@ function PipelineConfigForm({
               placeholder="@your_public_channel or -1001234567890"
               className="mt-1.5 h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 font-mono text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:bg-white dark:focus:bg-slate-900 focus:outline-none"
             />
-            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-[11px] text-slate-700 dark:text-slate-300">
               Add your bot as an Admin in a public channel to use <span className="font-mono">@channelname</span>, or use the numeric <span className="font-mono">-100...</span> ID for private channels/groups.
             </p>
           </div>
@@ -825,7 +825,7 @@ function PipelineConfigForm({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+          <span className="text-[11px] text-slate-700 dark:text-slate-300">
             Admin <span className="font-mono">PROXY_POOL_API_KEY</span> required to save or test alert channels.
           </span>
           <div className="flex flex-wrap items-center gap-2">
@@ -863,7 +863,7 @@ function PipelineConfigForm({
                 SSRF Guarded
               </span>
             </div>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-xs text-slate-700 dark:text-slate-300">
               Built-in scraping URLs remain admin-only. Tenants can manage custom lists and restore accidentally deleted manual addresses via Reinject. Private/localhost targets are blocked.
             </p>
           </div>
@@ -947,7 +947,7 @@ function PipelineConfigForm({
                   type="button"
                   onClick={() => removeSource(src)}
                   aria-label={`Remove ${src}`}
-                  className="text-slate-400 hover:text-red-600 dark:hover:text-red-400 shrink-0"
+                  className="text-slate-600 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400 shrink-0"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>

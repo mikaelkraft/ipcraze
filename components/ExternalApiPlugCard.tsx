@@ -187,7 +187,7 @@ curl -X POST "$IPCRAZE_API_BASE/proxies/lease" \\
             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
               API Integration &amp; External App Endpoint
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-300">
               Connect any backend service, automation, or scraper by calling this base URL with your
               scoped <span className="font-mono text-slate-700 dark:text-slate-200">Authorization: Bearer</span> key.
             </p>
@@ -212,7 +212,7 @@ curl -X POST "$IPCRAZE_API_BASE/proxies/lease" \\
       {/* Live Endpoint URL + Optional Active Session Key Row */}
       <div className={`grid grid-cols-1 gap-3 ${effectiveKey ? 'lg:grid-cols-2' : ''}`}>
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 p-3">
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
             <span>Base API URL</span>
             <button
               type="button"
@@ -226,7 +226,7 @@ curl -X POST "$IPCRAZE_API_BASE/proxies/lease" \\
           <div className="mt-1 truncate font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
             {fullApiBase}
           </div>
-          <div className="mt-1.5 flex flex-wrap gap-1.5 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="mt-1.5 flex flex-wrap gap-1.5 font-mono text-[10px] text-slate-700 dark:text-slate-300">
             <span className="rounded bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5">POST /relay</span>
             <span className="rounded bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5">POST /proxies/lease</span>
             <span className="rounded bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5">POST /proxies/evict</span>
@@ -262,7 +262,7 @@ curl -X POST "$IPCRAZE_API_BASE/proxies/lease" \\
                 ? effectiveKey
                 : `${effectiveKey.slice(0, Math.min(10, effectiveKey.length))}${'•'.repeat(16)}`}
             </div>
-            <div className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="mt-1.5 text-[11px] text-slate-700 dark:text-slate-300">
               Store in your server&apos;s <span className="font-mono">IPCRAZE_API_KEY</span> env var — never expose keys in client-side code.
             </div>
           </div>
@@ -300,7 +300,7 @@ curl -X POST "$IPCRAZE_API_BASE/proxies/lease" \\
                 className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
                   lang === tab.id
                     ? 'bg-white dark:bg-slate-800 text-[#f05e0c] shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {tab.label}

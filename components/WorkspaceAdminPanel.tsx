@@ -410,7 +410,7 @@ export default function WorkspaceAdminPanel({
                 Paid Team Mode & Checkout Providers
               </h3>
             </div>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-300">
               Optionally require paid Stripe, PayPal, or Flutterwave subscriptions before minting
               Team API keys.
             </p>
@@ -428,7 +428,7 @@ export default function WorkspaceAdminPanel({
 
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+            <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
               Monthly Price
             </label>
             <input
@@ -441,7 +441,7 @@ export default function WorkspaceAdminPanel({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+            <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
               Yearly Price
             </label>
             <input
@@ -454,7 +454,7 @@ export default function WorkspaceAdminPanel({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+            <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
               Currency (ISO-3)
             </label>
             <input
@@ -466,7 +466,7 @@ export default function WorkspaceAdminPanel({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+            <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
               Grace Period (Days)
             </label>
             <input
@@ -503,16 +503,16 @@ export default function WorkspaceAdminPanel({
                     className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                       configured
                         ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-                        : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                        : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
                     }`}
                   >
                     {configured ? 'Env Ready' : 'Not Set'}
                   </span>
                 </div>
-                <span className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="mt-1 text-[11px] text-slate-700 dark:text-slate-300">
                   {provider.apiBadge}
                 </span>
-                <span className="mt-0.5 font-mono text-[10px] text-slate-400">
+                <span className="mt-0.5 font-mono text-[10px] text-slate-600 dark:text-slate-300">
                   {provider.envHint}
                 </span>
               </button>
@@ -526,7 +526,7 @@ export default function WorkspaceAdminPanel({
               {billingFeedback}
             </span>
           ) : (
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-slate-600 dark:text-slate-300">
               Changes persist automatically to Neon PostgreSQL when DATABASE_URL is set.
             </span>
           )}
@@ -551,7 +551,7 @@ export default function WorkspaceAdminPanel({
                 Neon PostgreSQL Persistence & Render Keep-Awake
               </h3>
             </div>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-300">
               All tenant API key hashes, billing plans, config, and encrypted passcode vaults sync
               automatically to Neon Postgres—zero manual backups required on Render Free.
             </p>
@@ -579,7 +579,7 @@ export default function WorkspaceAdminPanel({
                     ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
                     : neon?.configured
                       ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
-                      : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                      : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
                 }`}
               >
                 {neon?.connected
@@ -589,11 +589,11 @@ export default function WorkspaceAdminPanel({
                     : 'Local Fallback (.data)'}
               </span>
             </div>
-            <p className="mt-1.5 truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="mt-1.5 truncate font-mono text-[11px] text-slate-700 dark:text-slate-300">
               {neon?.host ? `Host: ${neon.host}` : 'Set DATABASE_URL in Render to enable Neon'}
             </p>
             {neon?.last_synced_at && (
-              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-[11px] text-slate-700 dark:text-slate-300">
                 Last sync: {new Date(neon.last_synced_at).toLocaleString()}
               </p>
             )}
@@ -612,19 +612,19 @@ export default function WorkspaceAdminPanel({
                 className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                   keepAwake?.enabled
                     ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-                    : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                    : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
                 }`}
               >
                 {keepAwake?.enabled ? `Active (${keepAwake.interval_sec}s)` : 'Local / Off'}
               </span>
             </div>
-            <p className="mt-1.5 truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="mt-1.5 truncate font-mono text-[11px] text-slate-700 dark:text-slate-300">
               {keepAwake?.target_url
                 ? `Target: ${keepAwake.target_url}`
                 : 'Auto-activates on Render via RENDER_EXTERNAL_URL + external cron (/api/v1/cron)'}
             </p>
             {keepAwake?.last_ping_at && (
-              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-[11px] text-slate-700 dark:text-slate-300">
                 Pings: {keepAwake.ping_count} · Last HTTP {keepAwake.last_status ?? 'err'} at{' '}
                 {new Date(keepAwake.last_ping_at).toLocaleTimeString()}
               </p>
@@ -715,7 +715,7 @@ export default function WorkspaceAdminPanel({
             </h3>
           </div>
           <div className="relative w-full sm:w-64">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-600 dark:text-slate-300" />
             <input
               type="text"
               value={csvQuery}
@@ -727,16 +727,16 @@ export default function WorkspaceAdminPanel({
         </div>
 
         {loadingCsv ? (
-          <p className="mt-4 text-xs text-slate-500">Loading ledger...</p>
+          <p className="mt-4 text-xs text-slate-700 dark:text-slate-300">Loading ledger...</p>
         ) : csvRows.length === 0 ? (
-          <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-4 text-xs text-slate-700 dark:text-slate-300">
             No matching tenant records yet.
           </p>
         ) : (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wide text-slate-700 dark:border-slate-800 dark:text-slate-300">
                   <th className="pb-2 pr-3">User ID</th>
                   <th className="pb-2 pr-3">Email</th>
                   <th className="pb-2 pr-3">Plan</th>
@@ -780,7 +780,7 @@ export default function WorkspaceAdminPanel({
         </div>
 
         {pendingEmails.length === 0 ? (
-          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-3 text-xs text-slate-700 dark:text-slate-300">
             No recovery or welcome emails queued.
           </p>
         ) : (
@@ -805,7 +805,7 @@ export default function WorkspaceAdminPanel({
                       {item.status}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  <p className="mt-0.5 text-[11px] text-slate-700 dark:text-slate-300">
                     To: {item.to_email} · User: {item.user_id}
                   </p>
                 </div>
@@ -861,7 +861,7 @@ export default function WorkspaceAdminPanel({
               <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                 Advertising &amp; Sponsorships
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-700 dark:text-slate-300">
                 Monetize free visitor traffic with Google AdSense or a direct sponsor banner, and automatically hide ads for paid Team Mode tenants.
               </p>
             </div>
@@ -1007,7 +1007,7 @@ export default function WorkspaceAdminPanel({
               {adsFeedback}
             </span>
           ) : (
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] text-slate-700 dark:text-slate-300">
               Persists live to Neon Postgres — no redeploy needed.
             </span>
           )}

@@ -119,6 +119,9 @@ export interface PoolSnapshot {
 
 export interface ReplenishResponse {
   admitted: number;
+  role?: 'admin' | 'tenant' | 'anonymous';
+  cooldown_sec?: number;
+  next_allowed_at?: string;
 }
 
 export interface LeaseOptions {

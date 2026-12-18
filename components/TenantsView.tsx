@@ -528,7 +528,7 @@ export default function TenantsView({
                   ? 'Hosted Team Mode — Subscribe & Mint API Key'
                   : 'User API Key Portal (Self-Service)'}
               </h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-2xl leading-relaxed">
+              <p className="mt-1 text-xs text-slate-700 dark:text-slate-300 max-w-2xl leading-relaxed">
                 {chargeForTeamMode ? (
                   <>
                     This hosted server charges for Team Mode keys ({currency}{' '}
@@ -597,7 +597,7 @@ export default function TenantsView({
                   className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                     paidActionMode === 'subscribe'
                       ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400'
+                      : 'text-slate-700 dark:text-slate-300'
                   }`}
                 >
                   New Plan / Renew
@@ -608,7 +608,7 @@ export default function TenantsView({
                   className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                     paidActionMode === 'rotate'
                       ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400'
+                      : 'text-slate-700 dark:text-slate-300'
                   }`}
                 >
                   Rotate Active Key
@@ -626,7 +626,7 @@ export default function TenantsView({
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50'
                     }`}
                   >
-                    <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    <div className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
                       Monthly (30d)
                     </div>
                     <div className="font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
@@ -642,7 +642,7 @@ export default function TenantsView({
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50'
                     }`}
                   >
-                    <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    <div className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
                       Yearly (365d){yearlySavingsPct > 0 ? ` · Save ${yearlySavingsPct}%` : ''}
                     </div>
                     <div className="font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
@@ -732,7 +732,7 @@ export default function TenantsView({
 
               {paidActionMode === 'rotate' ? (
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="text-[11px] text-slate-700 dark:text-slate-300">
                     Active &amp; grace-period subscribers can rotate their Bearer key anytime without re-paying.
                   </span>
                   <button
@@ -869,7 +869,7 @@ export default function TenantsView({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="text-[11px] text-slate-700 dark:text-slate-300">
                 Quota: {tenantRpmLimit} req/min · Zero-response keys expire after {inactiveTtlDays} day(s).
               </span>
               <button
@@ -991,7 +991,7 @@ export default function TenantsView({
               <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                 {adminUnlocked ? 'Admin Access Verified' : 'Admin Access Locked'}
               </h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-2xl leading-relaxed">
+              <p className="mt-1 text-xs text-slate-700 dark:text-slate-300 max-w-2xl leading-relaxed">
                 Whoever holds the host&apos;s <span className="font-mono text-slate-700 dark:text-slate-200">PROXY_POOL_API_KEY</span> or short <span className="font-mono text-slate-700 dark:text-slate-200">ADMIN_LOGIN</span> (<span className="font-mono">user:pw</span>) is the Master Admin who can switch Personal/Team mode, configure Paid Team Mode gateways, manage Neon PostgreSQL persistence, and dispatch Admin Outbox emails.
               </p>
             </div>
@@ -1105,7 +1105,7 @@ export default function TenantsView({
               <span className="font-semibold text-slate-900 dark:text-slate-100">
                 Active Tenant Session
               </span>
-              <span className="ml-2 font-mono text-slate-500 dark:text-slate-400">
+              <span className="ml-2 font-mono text-slate-700 dark:text-slate-300">
                 {apiKey.slice(0, Math.min(12, apiKey.length))}...
               </span>
             </div>
@@ -1155,12 +1155,12 @@ export default function TenantsView({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <section className="rounded-xl border border-slate-200/75 dark:border-sky-400/15 bg-white/55 dark:bg-[#070f1d]/45 backdrop-blur-md p-5 sm:p-6 space-y-4">
           <div className="flex items-start gap-3">
-            <Users className="mt-0.5 h-5 w-5 text-slate-600 dark:text-slate-400 shrink-0" aria-hidden="true" />
+            <Users className="mt-0.5 h-5 w-5 text-slate-700 dark:text-slate-300 shrink-0" aria-hidden="true" />
             <div>
               <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                 Access &amp; Tenancy Mode
               </h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-xs text-slate-700 dark:text-slate-300">
                 Keep the host private or switch to Team Mode once your environment key is set so users can mint their own keys.
               </p>
             </div>
@@ -1180,7 +1180,7 @@ export default function TenantsView({
               <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                 Personal Mode (Master Key Only)
               </div>
-              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <div className="mt-1 text-xs text-slate-700 dark:text-slate-300">
                 Only your <span className="font-mono">PROXY_POOL_API_KEY</span> is accepted. Self-service signups are paused.
               </div>
             </button>
@@ -1198,7 +1198,7 @@ export default function TenantsView({
               <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                 Team Mode (Self-Service or Paid Users + Admin Eviction)
               </div>
-              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <div className="mt-1 text-xs text-slate-700 dark:text-slate-300">
                 Accepts your Master key and active <span className="font-mono">ipc_...</span> user keys. Evicted or paused keys fail immediately.
               </div>
             </button>
@@ -1208,12 +1208,12 @@ export default function TenantsView({
         {/* Minimal-Management 90-Day Inactivity Policy */}
         <section className="rounded-xl border border-slate-200/75 dark:border-sky-400/15 bg-white/55 dark:bg-[#070f1d]/45 backdrop-blur-md p-5 sm:p-6 space-y-4">
           <div className="flex items-start gap-3">
-            <Clock className="mt-0.5 h-5 w-5 text-slate-600 dark:text-slate-400 shrink-0" aria-hidden="true" />
+            <Clock className="mt-0.5 h-5 w-5 text-slate-700 dark:text-slate-300 shrink-0" aria-hidden="true" />
             <div>
               <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                 Inactivity &amp; Eviction Policy (Up to 90 Days)
               </h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-xs text-slate-700 dark:text-slate-300">
                 Allow idle keys for up to 90 days and evict keys that generate zero responses within that window to keep management minimal.
               </p>
             </div>
@@ -1239,7 +1239,7 @@ export default function TenantsView({
                 onChange={(e) => setTtlDaysDraft(Number(e.target.value))}
                 className="mt-2 w-full accent-[#f05e0c] disabled:opacity-50"
               />
-              <div className="mt-1 flex justify-between text-[11px] font-mono text-slate-400 dark:text-slate-500">
+              <div className="mt-1 flex justify-between text-[11px] font-mono text-slate-600 dark:text-slate-300">
                 <span>1 day</span>
                 <span>90 days max</span>
               </div>
@@ -1293,7 +1293,7 @@ export default function TenantsView({
             <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
               Team Users &amp; Issued Keys
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-300">
               {tenantMode === 'team'
                 ? 'Inspect billing status, grace countdowns, usage, and evict or restore keys.'
                 : 'Switch to Team Mode above to allow user keys to authenticate.'}
@@ -1353,22 +1353,22 @@ export default function TenantsView({
         )}
 
         {loading ? (
-          <div className="px-5 py-8 text-xs text-slate-500 dark:text-slate-400">
+          <div className="px-5 py-8 text-xs text-slate-700 dark:text-slate-300">
             Loading tenant registry...
           </div>
         ) : !adminUnlocked ? (
-          <div className="px-5 py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+          <div className="px-5 py-10 text-center text-xs text-slate-700 dark:text-slate-300">
             Unlock Admin Access above with your <span className="font-mono">PROXY_POOL_API_KEY</span> to inspect all users, keep or evict keys, and prune inactive accounts.
           </div>
         ) : tenants.length === 0 ? (
-          <div className="px-5 py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+          <div className="px-5 py-10 text-center text-xs text-slate-700 dark:text-slate-300">
             No user keys issued yet. Users can self-mint above in Team Mode, or you can issue one directly.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400">
+                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 text-slate-700 dark:text-slate-300">
                   <th className="px-5 py-2.5 font-medium">User ID / Email</th>
                   <th className="px-4 py-2.5 font-medium">Key Prefix</th>
                   <th className="px-4 py-2.5 font-medium">Plan &amp; Status</th>
@@ -1390,7 +1390,7 @@ export default function TenantsView({
                         <div className="font-mono font-semibold text-slate-900 dark:text-slate-100">
                           {tenant.user_id}
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="text-[11px] text-slate-700 dark:text-slate-300">
                           {tenant.email || (tenant.name !== tenant.user_id ? tenant.name : '—')}
                         </div>
                       </td>
@@ -1430,7 +1430,7 @@ export default function TenantsView({
                       <td className="px-4 py-2 text-right font-mono text-slate-700 dark:text-slate-300 tabular-nums">
                         {tenant.lease_count} / {tenant.relay_count}
                       </td>
-                      <td className="px-4 py-2 font-mono text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                      <td className="px-4 py-2 font-mono text-slate-700 dark:text-slate-300 tabular-nums whitespace-nowrap">
                         {tenant.plan_expires_at
                           ? `Exp ${tenant.plan_expires_at.slice(0, 10)}`
                           : `${tenant.inactive_days}d / ${inactiveTtlDays}d`}
@@ -1471,12 +1471,12 @@ export default function TenantsView({
       {adminUnlocked && (
         <section className="rounded-xl border border-slate-200/75 dark:border-sky-400/15 bg-white/55 dark:bg-[#070f1d]/45 backdrop-blur-md p-5 sm:p-6 space-y-4">
           <div className="flex items-start gap-3">
-            <KeyRound className="mt-0.5 h-5 w-5 text-slate-600 dark:text-slate-400 shrink-0" aria-hidden="true" />
+            <KeyRound className="mt-0.5 h-5 w-5 text-slate-700 dark:text-slate-300 shrink-0" aria-hidden="true" />
             <div className="flex-1">
               <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                 Master Key Rotation (PROXY_POOL_API_KEY)
               </h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              <p className="mt-1 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                 Generate a new rotation secret locally and save it to <span className="font-mono text-slate-700 dark:text-slate-200">PROXY_POOL_API_KEY</span> in your server <span className="font-mono text-slate-700 dark:text-slate-200">.env</span> (and restart the server). Generating a key here never overrides or changes the running server&apos;s master secret on its own.
               </p>
             </div>

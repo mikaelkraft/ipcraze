@@ -448,7 +448,7 @@ Authorization: Bearer $IPCRAZE_API_KEY`,
         {/* Base URL + Env Vars */}
         <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-12">
           <div className="rounded-xl border border-slate-200/80 dark:border-slate-700/60 bg-slate-50/75 dark:bg-slate-950/60 p-4 lg:col-span-5">
-            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
               <span>Live Base API Endpoint</span>
               <button
                 type="button"
@@ -462,7 +462,7 @@ Authorization: Bearer $IPCRAZE_API_KEY`,
             <div className="mt-1.5 break-all font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
               {fullApiBase}
             </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+            <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-700 dark:text-slate-300">
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono font-semibold text-emerald-700 dark:text-emerald-300">
                 <ShieldCheck className="h-3 w-3" />
                 {snapshot?.metrics.healthy_count ?? 0} live proxies
@@ -474,7 +474,7 @@ Authorization: Bearer $IPCRAZE_API_KEY`,
           </div>
 
           <div className="rounded-xl border border-slate-200/80 dark:border-slate-700/60 bg-slate-950/90 p-4 lg:col-span-7">
-            <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+            <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-300">
               <span>Required Client Environment Variables</span>
               <button
                 type="button"
@@ -557,7 +557,7 @@ Authorization: Bearer $IPCRAZE_API_KEY`,
                   className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
                     sdkTab === t.id
                       ? 'bg-white dark:bg-slate-800 text-[#f05e0c] shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   {t.label}
@@ -625,7 +625,7 @@ Authorization: Bearer $IPCRAZE_API_KEY`,
 
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                 <div>
-                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
                     Request Payload
                   </div>
                   <pre className="overflow-x-auto rounded-lg bg-slate-950/90 p-3 font-mono text-[11px] leading-relaxed text-slate-200">
@@ -633,7 +633,7 @@ Authorization: Bearer $IPCRAZE_API_KEY`,
                   </pre>
                 </div>
                 <div>
-                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
                     Example 200 Response
                   </div>
                   <pre className="overflow-x-auto rounded-lg bg-slate-950/90 p-3 font-mono text-[11px] leading-relaxed text-emerald-300">
@@ -659,7 +659,7 @@ Authorization: Bearer $IPCRAZE_API_KEY`,
               className="rounded-lg border border-slate-200/70 dark:border-slate-800 bg-white/50 dark:bg-slate-950/50 px-3 py-2"
             >
               <div className={`font-mono font-bold ${st.tone}`}>{st.code}</div>
-              <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
+              <div className="mt-0.5 text-[11px] text-slate-700 dark:text-slate-300">
                 {st.label}
               </div>
             </div>

@@ -233,7 +233,7 @@ export default function ReinstatementModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200"
+            className="rounded-md p-1 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200"
           >
             <X className="h-4 w-4" />
           </button>
@@ -248,7 +248,7 @@ export default function ReinstatementModal({
               className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 step === 'recover_id'
                   ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               1. Forgot User ID
@@ -259,7 +259,7 @@ export default function ReinstatementModal({
               className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 step === 'request'
                   ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               2. Forgot Passcode
@@ -270,7 +270,7 @@ export default function ReinstatementModal({
               className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 step === 'complete'
                   ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               3. Complete Reset
@@ -280,7 +280,7 @@ export default function ReinstatementModal({
           {/* TAB 1: FORGOT USER ID / REGENERATE USER ID */}
           {step === 'recover_id' && (
             <div className="space-y-4">
-              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                 Forgot your <span className="font-mono text-slate-700 dark:text-slate-200">User ID</span>?
                 Enter your registered email to receive your User ID and a 15-minute regeneration link by email.
                 Include your <span className="font-mono text-slate-700 dark:text-slate-200">ipr_...</span> Recovery Token to immediately reveal or regenerate a fresh User ID while preserving your plan.
@@ -338,7 +338,7 @@ export default function ReinstatementModal({
                       <div>
                         <label
                           htmlFor="rec-id-custom"
-                          className="block text-[11px] font-medium text-slate-600 dark:text-slate-400"
+                          className="block text-[11px] font-medium text-slate-700 dark:text-slate-300"
                         >
                           Custom New User ID (optional — leave blank to auto-generate e.g. usr_a8f3k2m9)
                         </label>
@@ -356,7 +356,7 @@ export default function ReinstatementModal({
                     <div>
                       <label
                         htmlFor="rec-id-payref"
-                        className="block text-[11px] font-medium text-slate-600 dark:text-slate-400"
+                        className="block text-[11px] font-medium text-slate-700 dark:text-slate-300"
                       >
                         Payment Reference (Optional)
                       </label>
@@ -408,14 +408,14 @@ export default function ReinstatementModal({
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 px-3 py-2">
                         <div className="text-xs">
-                          <span className="text-slate-500 dark:text-slate-400">
+                          <span className="text-slate-700 dark:text-slate-300">
                             {recoverResult.regenerated ? 'New User ID: ' : 'Your User ID: '}
                           </span>
                           <span className="font-mono font-bold text-emerald-900 dark:text-emerald-200">
                             {recoverResult.user_id}
                           </span>
                           {recoverResult.previous_user_id && (
-                            <span className="ml-2 font-mono text-[11px] text-slate-400">
+                            <span className="ml-2 font-mono text-[11px] text-slate-600 dark:text-slate-300">
                               (was {recoverResult.previous_user_id})
                             </span>
                           )}
@@ -475,7 +475,7 @@ export default function ReinstatementModal({
           {/* TAB 2: VERIFY RECOVERY TOKEN (FORGOT PASSCODE) */}
           {step === 'request' && (
             <div className="space-y-4">
-              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                 Enter your <span className="font-mono text-slate-700 dark:text-slate-200">User ID</span>, registered email, and the{' '}
                 <span className="font-mono text-slate-700 dark:text-slate-200">ipr_...</span> Recovery Token issued when your key was minted. We verify your record and issue both a 15-minute reinstatement link and a temporary reset code.
               </p>
@@ -667,7 +667,7 @@ export default function ReinstatementModal({
                   className={`rounded-md border px-3 py-1.5 font-medium transition-colors ${
                     method === 'link'
                       ? 'border-[#f05e0c] bg-orange-50 dark:bg-orange-950/40 text-[#d94e04] dark:text-orange-300'
-                      : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                   }`}
                 >
                   Use Signed Link Token
@@ -678,7 +678,7 @@ export default function ReinstatementModal({
                   className={`rounded-md border px-3 py-1.5 font-medium transition-colors ${
                     method === 'code'
                       ? 'border-[#f05e0c] bg-orange-50 dark:bg-orange-950/40 text-[#d94e04] dark:text-orange-300'
-                      : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                   }`}
                 >
                   Use 6-Char Reset Code

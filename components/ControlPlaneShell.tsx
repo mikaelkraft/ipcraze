@@ -257,11 +257,23 @@ export default function ControlPlaneShell({
             router.replace('/tenants');
           }
         } else if (paymentStatus) {
+          const providerStatus = params.get('status')?.trim().toLowerCase();
+          const effectiveStatus =
+            providerStatus === 'cancelled' || providerStatus === 'failed'
+              ? 'cancelled'
+              : paymentStatus;
           setInitialPaymentReturn({
-            status: paymentStatus,
+            status: effectiveStatus,
             provider: params.get('provider')?.trim() || undefined,
-            ref: params.get('ref')?.trim() || undefined,
-            sessionId: params.get('session_id')?.trim() || undefined,
+            ref:
+              params.get('ref')?.trim() ||
+              params.get('tx_ref')?.trim() ||
+              undefined,
+            sessionId:
+              params.get('session_id')?.trim() ||
+              params.get('token')?.trim() ||
+              params.get('transaction_id')?.trim() ||
+              undefined,
           });
           if (window.location.pathname !== '/tenants') {
             router.replace('/tenants');

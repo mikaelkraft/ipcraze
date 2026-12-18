@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPoolEngine } from '@/lib/proxy-pool-engine';
 import {
-  verifyFlutterwaveV4WebhookSignature,
+  verifyFlutterwaveWebhookSignature,
   verifyPayPalWebhookSignature,
   verifyProviderCheckout,
   verifyStripeWebhookSignature,
@@ -29,8 +29,9 @@ export async function POST(
   if (provider === 'stripe') {
     validSignature = verifyStripeWebhookSignature(rawBody, req.headers.get('stripe-signature'));
   } else if (provider === 'flutterwave') {
-    validSignature = verifyFlutterwaveV4WebhookSignature(
+    validSignature = verifyFlutterwaveWebhookSignature(
       rawBody,
+      req.headers.get('verif-hash'),
       req.headers.get('flutterwave-signature')
     );
   } else if (provider === 'paypal') {
@@ -89,7 +90,7 @@ export async function POST(
       const dataObj = (payload.data as Record<string, unknown> | undefined) || {};
       sessionOrChargeId = String(dataObj.id || '');
       const meta = (dataObj.meta as Record<string, string> | undefined) || {};
-      reference = meta.reference || String(dataObj.reference || '');
+      reference = meta.reference || String(dataObj.tx_ref || dataObj.reference || '');
     }
 
     if (!sessionOrChargeId && !reference) {

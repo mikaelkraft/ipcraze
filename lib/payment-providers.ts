@@ -1,15 +1,11 @@
 import crypto from 'node:crypto';
 import type { PaymentProvider, PaymentProviderStatus } from './proxy-pool-types';
 
-const FLUTTERWAVE_TOKEN_URL =
-  'https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token';
-
 interface TokenCache {
   token: string;
   expiresAtMs: number;
 }
 
-let flutterwaveTokenCache: TokenCache | null = null;
 let paypalTokenCache: TokenCache | null = null;
 
 export function getPaymentProviderStatus(): PaymentProviderStatus {
@@ -18,9 +14,7 @@ export function getPaymentProviderStatus(): PaymentProviderStatus {
     paypal: Boolean(
       process.env.PAYPAL_CLIENT_ID?.trim() && process.env.PAYPAL_CLIENT_SECRET?.trim()
     ),
-    flutterwave: Boolean(
-      process.env.FLUTTERWAVE_CLIENT_ID?.trim() && process.env.FLUTTERWAVE_CLIENT_SECRET?.trim()
-    ),
+    flutterwave: Boolean(process.env.FLUTTERWAVE_SECRET_KEY?.trim()),
   };
 }
 
@@ -31,15 +25,16 @@ function getPayPalBaseUrl(): string {
     : 'https://api-m.sandbox.paypal.com';
 }
 
-function getFlutterwaveBaseUrl(): string {
+function getFlutterwaveV3BaseUrl(): string {
   const explicit = process.env.FLUTTERWAVE_BASE_URL?.trim();
-  if (explicit) {
+  if (
+    explicit &&
+    !explicit.includes('f4bexperience.flutterwave.com') &&
+    !explicit.includes('developersandbox-api.flutterwave.com')
+  ) {
     return explicit.replace(/\/+$/, '');
   }
-  const mode = (process.env.FLUTTERWAVE_MODE || 'sandbox').trim().toLowerCase();
-  return mode === 'live' || mode === 'production'
-    ? 'https://f4bexperience.flutterwave.com'
-    : 'https://developersandbox-api.flutterwave.com';
+  return 'https://api.flutterwave.com/v3';
 }
 
 export interface CreateCheckoutInput {
@@ -433,108 +428,52 @@ export async function verifyPayPalWebhookSignature(
 }
 
 // ---------------------------------------------------------------------------
-// 3. Flutterwave v4 (OAuth 2.0 Client Credentials + F4B v4 API + HMAC-SHA256 Base64)
+// 3. Flutterwave v3 Standard Hosted Checkout (REST API)
 // ---------------------------------------------------------------------------
 
-async function getFlutterwaveV4AccessToken(): Promise<string> {
-  const clientId = process.env.FLUTTERWAVE_CLIENT_ID?.trim();
-  const clientSecret = process.env.FLUTTERWAVE_CLIENT_SECRET?.trim();
-  if (!clientId || !clientSecret) {
+function getFlutterwaveSecretKey(): string {
+  const secretKey = process.env.FLUTTERWAVE_SECRET_KEY?.trim();
+  if (!secretKey) {
     throw new Error(
-      'Flutterwave v4 is not configured on this server (missing FLUTTERWAVE_CLIENT_ID / FLUTTERWAVE_CLIENT_SECRET).'
+      'Flutterwave is not configured on this server (missing FLUTTERWAVE_SECRET_KEY).'
     );
   }
-  if (flutterwaveTokenCache && flutterwaveTokenCache.expiresAtMs > Date.now() + 30_000) {
-    return flutterwaveTokenCache.token;
-  }
-
-  const form = new URLSearchParams();
-  form.set('client_id', clientId);
-  form.set('client_secret', clientSecret);
-  form.set('grant_type', 'client_credentials');
-
-  const res = await fetch(FLUTTERWAVE_TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: form.toString(),
-    signal: AbortSignal.timeout(15000),
-  });
-
-  const data = (await res.json().catch(() => ({}))) as {
-    access_token?: string;
-    expires_in?: number;
-    error_description?: string;
-    error?: string;
-  };
-  if (!res.ok || !data.access_token) {
-    throw new Error(
-      data.error_description ||
-        data.error ||
-        `Flutterwave v4 OAuth token request failed (HTTP ${res.status})`
-    );
-  }
-
-  const ttlMs = Math.max(60, (data.expires_in ?? 600) - 60) * 1000;
-  flutterwaveTokenCache = { token: data.access_token, expiresAtMs: Date.now() + ttlMs };
-  return data.access_token;
+  return secretKey;
 }
 
-function flutterwaveV4Headers(accessToken: string, idempotencyKey?: string): Record<string, string> {
-  return {
-    Authorization: `Bearer ${accessToken}`,
-    'Content-Type': 'application/json',
-    'X-Trace-Id': crypto.randomUUID(),
-    'X-Idempotency-Key': idempotencyKey || crypto.randomUUID(),
-  };
-}
-
-async function createFlutterwaveV4Checkout(
+async function createFlutterwaveCheckout(
   input: CreateCheckoutInput
 ): Promise<CreatedCheckoutResult> {
-  const accessToken = await getFlutterwaveV4AccessToken();
-  const baseUrl = getFlutterwaveBaseUrl();
+  const secretKey = getFlutterwaveSecretKey();
+  const baseUrl = getFlutterwaveV3BaseUrl();
   const currency = input.currency.trim().toUpperCase();
+  const planDescription =
+    input.interval === 'yearly'
+      ? `IPcraze Team Mode — Yearly Access (${input.userId})`
+      : `IPcraze Team Mode — Monthly Access (${input.userId})`;
 
-  // Step 1: Create or look up a v4 Customer entity
-  const nameParts = input.displayName.trim().split(/\s+/);
-  const firstName = nameParts[0] || input.userId;
-  const lastName = nameParts.slice(1).join(' ') || 'User';
-
-  let customerId: string | undefined;
-  const custRes = await fetch(`${baseUrl}/customers`, {
-    method: 'POST',
-    headers: flutterwaveV4Headers(accessToken, `cust_${input.reference}`),
-    body: JSON.stringify({
-      email: input.email,
-      name: {
-        first: firstName.slice(0, 48),
-        last: lastName.slice(0, 48),
-      },
-    }),
-    signal: AbortSignal.timeout(15000),
-  });
-  const custData = (await custRes.json().catch(() => ({}))) as {
-    data?: { id?: string };
-  };
-  if (custRes.ok && custData.data?.id) {
-    customerId = custData.data.id;
+  let logoUrl: string | undefined;
+  try {
+    const u = new URL(input.successUrl);
+    logoUrl = `${u.origin}/icon-192.png`;
+  } catch {
+    logoUrl = undefined;
   }
 
-  // Step 2: Create a hosted v4 checkout / payment link or order
-  const title =
-    input.interval === 'yearly'
-      ? 'IPcraze Team Mode — Yearly Plan'
-      : 'IPcraze Team Mode — Monthly Plan';
-
-  const payload: Record<string, unknown> = {
+  const payload = {
+    tx_ref: input.reference,
     amount: Number(input.amount.toFixed(2)),
     currency,
-    reference: input.reference,
     redirect_url: input.successUrl,
-    cancel_url: input.cancelUrl,
-    title,
-    description: `Scoped IPcraze API key for ${input.userId}`,
-    ...(customerId ? { customer_id: customerId } : { customer: { email: input.email, name: input.displayName } }),
+    customer: {
+      email: input.email,
+      name: input.displayName.trim() || input.userId,
+    },
+    customizations: {
+      title: 'IPcraze',
+      description: planDescription,
+      ...(logoUrl ? { logo: logoUrl } : {}),
+    },
     meta: {
       reference: input.reference,
       user_id: input.userId,
@@ -542,130 +481,108 @@ async function createFlutterwaveV4Checkout(
     },
   };
 
-  // Try Flutterwave v4 payment-links first, falling back to v4 orders checkout if needed
-  const endpoints = ['/payment-links', '/orders'];
-  let lastError = 'Flutterwave v4 checkout creation failed';
+  const res = await fetch(`${baseUrl}/payments`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${secretKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15000),
+  });
 
-  for (const endpoint of endpoints) {
-    const res = await fetch(`${baseUrl}${endpoint}`, {
-      method: 'POST',
-      headers: flutterwaveV4Headers(accessToken, `chk_${input.reference}_${endpoint}`),
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(15000),
-    });
-
-    const data = (await res.json().catch(() => ({}))) as {
-      status?: string;
-      message?: string;
-      error?: { message?: string };
-      data?: {
-        id?: string;
-        reference?: string;
-        link?: string;
-        hosted_link?: string;
-        checkout_url?: string;
-        next_action?: { redirect_url?: { url?: string } };
-      };
+  const data = (await res.json().catch(() => ({}))) as {
+    status?: string;
+    message?: string;
+    data?: {
+      link?: string;
     };
+  };
 
-    const checkoutUrl =
-      data.data?.link ||
-      data.data?.hosted_link ||
-      data.data?.checkout_url ||
-      data.data?.next_action?.redirect_url?.url;
-
-    if (res.ok && checkoutUrl) {
-      return {
-        provider: 'flutterwave',
-        sessionId: data.data?.id || input.reference,
-        checkoutUrl,
-        reference: data.data?.reference || input.reference,
-      };
-    }
-
-    lastError = data.error?.message || data.message || `Flutterwave v4 HTTP ${res.status}`;
+  const checkoutUrl = data.data?.link?.trim();
+  if (!res.ok || data.status !== 'success' || !checkoutUrl) {
+    throw new Error(
+      data.message || `Flutterwave hosted checkout creation failed (HTTP ${res.status})`
+    );
   }
 
-  throw new Error(lastError);
+  return {
+    provider: 'flutterwave',
+    sessionId: input.reference,
+    checkoutUrl,
+    reference: input.reference,
+  };
 }
 
-async function verifyFlutterwaveV4Checkout(
-  chargeOrOrderId: string,
+async function verifyFlutterwaveCheckout(
+  transactionId: string,
   reference?: string
 ): Promise<VerifiedPaymentResult> {
-  const accessToken = await getFlutterwaveV4AccessToken();
-  const baseUrl = getFlutterwaveBaseUrl();
-  const cleanId = chargeOrOrderId.trim();
+  const secretKey = getFlutterwaveSecretKey();
+  const baseUrl = getFlutterwaveV3BaseUrl();
+  const cleanId = transactionId.trim();
+  const cleanRef = (reference || '').trim();
 
   const candidateUrls: string[] = [];
-  if (cleanId && /^[A-Za-z0-9_-]{4,80}$/.test(cleanId)) {
-    candidateUrls.push(`${baseUrl}/charges/${encodeURIComponent(cleanId)}`);
-    candidateUrls.push(`${baseUrl}/orders/${encodeURIComponent(cleanId)}`);
+  if (cleanId && /^\d{4,32}$/.test(cleanId)) {
+    candidateUrls.push(`${baseUrl}/transactions/${encodeURIComponent(cleanId)}/verify`);
   }
-  if (reference && /^[A-Za-z0-9_-]{4,80}$/.test(reference)) {
-    candidateUrls.push(`${baseUrl}/charges?reference=${encodeURIComponent(reference)}`);
+  const refLookup = cleanRef || (cleanId && /^[A-Za-z0-9_-]{4,80}$/.test(cleanId) ? cleanId : '');
+  if (refLookup) {
+    candidateUrls.push(
+      `${baseUrl}/transactions/verify_by_reference?tx_ref=${encodeURIComponent(refLookup)}`
+    );
   }
 
   if (candidateUrls.length === 0) {
-    throw new Error('Missing valid Flutterwave v4 charge/order ID or reference.');
+    throw new Error('Missing valid Flutterwave transaction_id or tx_ref.');
   }
 
-  let lastError = 'Unable to verify Flutterwave v4 transaction';
+  let lastError = 'Unable to verify Flutterwave transaction';
   for (const url of candidateUrls) {
     const res = await fetch(url, {
       method: 'GET',
-      headers: flutterwaveV4Headers(accessToken),
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        'Content-Type': 'application/json',
+      },
       signal: AbortSignal.timeout(15000),
     });
 
     const body = (await res.json().catch(() => ({}))) as {
+      status?: string;
       message?: string;
-      error?: { message?: string };
-      data?:
-        | {
-            id?: string;
-            reference?: string;
-            status?: string;
-            amount?: number;
-            currency?: string;
-            customer?: { email?: string };
-            meta?: Record<string, string>;
-          }
-        | Array<{
-            id?: string;
-            reference?: string;
-            status?: string;
-            amount?: number;
-            currency?: string;
-            customer?: { email?: string };
-            meta?: Record<string, string>;
-          }>;
+      data?: {
+        id?: number | string;
+        tx_ref?: string;
+        flw_ref?: string;
+        status?: string;
+        amount?: number;
+        charged_amount?: number;
+        currency?: string;
+        customer?: { email?: string };
+        meta?: Record<string, string>;
+      };
     };
 
-    if (!res.ok) {
-      lastError = body.error?.message || body.message || `Flutterwave v4 HTTP ${res.status}`;
+    if (!res.ok || body.status !== 'success' || !body.data) {
+      lastError = body.message || `Flutterwave verify failed (HTTP ${res.status})`;
       continue;
     }
 
-    const record = Array.isArray(body.data) ? body.data[0] : body.data;
-    if (!record) continue;
-
+    const record = body.data;
     const statusLower = String(record.status || '').toLowerCase();
-    const paid =
-      statusLower === 'succeeded' ||
-      statusLower === 'successful' ||
-      statusLower === 'completed' ||
-      statusLower === 'paid';
+    const paid = statusLower === 'successful' || statusLower === 'completed';
 
     return {
       paid,
       provider: 'flutterwave',
-      paymentRef: record.id || record.reference || cleanId,
-      sessionId: record.id || cleanId,
-      amountPaid: Number(record.amount ?? 0),
+      paymentRef: String(record.id || record.flw_ref || record.tx_ref || cleanId || refLookup),
+      sessionId: String(record.id || record.tx_ref || cleanId || refLookup),
+      amountPaid: Number(record.amount ?? record.charged_amount ?? 0),
       currency: String(record.currency || 'USD').toUpperCase(),
       customerEmail: record.customer?.email,
-      metadataReference: record.meta?.reference || record.reference,
+      metadataReference: record.meta?.reference || record.tx_ref || cleanRef || undefined,
       rawStatus: record.status || 'unknown',
     };
   }
@@ -674,48 +591,48 @@ async function verifyFlutterwaveV4Checkout(
 }
 
 /**
- * Flutterwave v4 AES-256-GCM field encryption helper using FLUTTERWAVE_ENCRYPTION_KEY.
+ * Flutterwave webhook verification.
+ * Supports v3 `verif-hash` header (timing-safe match against FLUTTERWAVE_SECRET_HASH or FLUTTERWAVE_ENCRYPTION_KEY)
+ * as well as HMAC-SHA256 Base64 `flutterwave-signature`.
  */
-export function encryptFlutterwaveV4Field(plaintext: string, nonce12: string): string {
-  const rawKey = process.env.FLUTTERWAVE_ENCRYPTION_KEY?.trim();
-  if (!rawKey) {
-    throw new Error('FLUTTERWAVE_ENCRYPTION_KEY is not configured.');
-  }
-  const keyBuf = Buffer.from(rawKey, 'base64');
-  const key32 =
-    keyBuf.length === 32
-      ? keyBuf
-      : crypto.createHash('sha256').update(rawKey, 'utf8').digest();
-  const iv = Buffer.from(nonce12, 'utf8').subarray(0, 12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', key32, iv);
-  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  return Buffer.concat([encrypted, tag]).toString('base64');
-}
-
-/**
- * Flutterwave v4 webhook verification using HMAC-SHA256 Base64 against `flutterwave-signature`.
- * Supports FLUTTERWAVE_SECRET_HASH or FLUTTERWAVE_ENCRYPTION_KEY.
- */
-export function verifyFlutterwaveV4WebhookSignature(
+export function verifyFlutterwaveWebhookSignature(
   rawBody: string,
-  signatureHeader: string | null
+  verifHashHeader: string | null,
+  hmacSignatureHeader?: string | null
 ): boolean {
   const secretHash =
     process.env.FLUTTERWAVE_SECRET_HASH?.trim() ||
     process.env.FLUTTERWAVE_ENCRYPTION_KEY?.trim();
-  if (!secretHash || !signatureHeader) return false;
+  if (!secretHash) return false;
 
-  const computedBase64 = crypto
-    .createHmac('sha256', secretHash)
-    .update(rawBody, 'utf8')
-    .digest('base64');
+  if (verifHashHeader) {
+    const expectedBuf = Buffer.from(secretHash, 'utf8');
+    const providedBuf = Buffer.from(verifHashHeader.trim(), 'utf8');
+    if (expectedBuf.length === providedBuf.length && crypto.timingSafeEqual(expectedBuf, providedBuf)) {
+      return true;
+    }
+  }
 
-  const sigBuf = Buffer.from(signatureHeader.trim(), 'utf8');
-  const computedBuf = Buffer.from(computedBase64, 'utf8');
-  if (sigBuf.length !== computedBuf.length) return false;
-  return crypto.timingSafeEqual(sigBuf, computedBuf);
+  if (hmacSignatureHeader) {
+    const computedBase64 = crypto
+      .createHmac('sha256', secretHash)
+      .update(rawBody, 'utf8')
+      .digest('base64');
+    const sigBuf = Buffer.from(hmacSignatureHeader.trim(), 'utf8');
+    const computedBuf = Buffer.from(computedBase64, 'utf8');
+    if (sigBuf.length === computedBuf.length && crypto.timingSafeEqual(sigBuf, computedBuf)) {
+      return true;
+    }
+  }
+
+  return false;
 }
+
+/** Backward-compatible alias */
+export const verifyFlutterwaveV4WebhookSignature = (
+  rawBody: string,
+  signatureHeader: string | null
+): boolean => verifyFlutterwaveWebhookSignature(rawBody, signatureHeader, signatureHeader);
 
 // ---------------------------------------------------------------------------
 // Unified Dispatchers
@@ -731,7 +648,7 @@ export async function createProviderCheckout(
     return createPayPalCheckout(input);
   }
   if (input.provider === 'flutterwave') {
-    return createFlutterwaveV4Checkout(input);
+    return createFlutterwaveCheckout(input);
   }
   throw new Error(`Unsupported payment provider: ${String(input.provider)}`);
 }
@@ -748,7 +665,7 @@ export async function verifyProviderCheckout(
     return verifyPayPalCheckout(sessionOrChargeId);
   }
   if (provider === 'flutterwave') {
-    return verifyFlutterwaveV4Checkout(sessionOrChargeId, reference);
+    return verifyFlutterwaveCheckout(sessionOrChargeId, reference);
   }
   throw new Error(`Unsupported payment provider: ${String(provider)}`);
 }

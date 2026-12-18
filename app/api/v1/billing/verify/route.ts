@@ -37,13 +37,16 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const pending = engine.findPendingCheckoutIntent(body.reference, body.session_id);
+    const effectiveSessionId = body.session_id || pending?.sessionId || '';
+    const effectiveReference = body.reference || pending?.reference;
     const verified = await verifyProviderCheckout(
       body.provider,
-      body.session_id || '',
-      body.reference
+      effectiveSessionId,
+      effectiveReference
     );
     const result = engine.fulfillPaidCheckout(
-      body.reference || verified.metadataReference || '',
+      effectiveReference || verified.metadataReference || '',
       verified
     );
     const delivery = result.email_queued

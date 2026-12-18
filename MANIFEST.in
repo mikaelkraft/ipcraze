@@ -10,6 +10,7 @@ prune hooks
 prune lib
 prune public
 prune scripts
+prune tests
 prune node_modules
 prune .next
 prune .next-dev

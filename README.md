@@ -1,6 +1,10 @@
 # IPcraze
 
-Self-hosted, high-concurrency rotating proxy pool microservice and web control plane by **[Mikael Kraft](https://x.com/mikaelkraft)** (`github.com/mikaelkraft/ipcraze`).
+[![PyPI version](https://img.shields.io/pypi/v/ipcraze.svg)](https://pypi.org/project/ipcraze/)
+[![Python versions](https://img.shields.io/pypi/pyversions/ipcraze.svg)](https://pypi.org/project/ipcraze/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-orange.svg)](https://github.com/mikaelkraft/ipcraze/blob/main/LICENSE)
+
+Self-hosted, high-concurrency rotating proxy pool microservice and web control plane by **[Mikael Kraft](https://x.com/mikaelkraft)** (`github.com/mikaelkraft/ipcraze` · [Live Control Plane](https://ipcraze.pages.dev) · [API Docs](https://ipcraze.pages.dev/docs) · [PyPI](https://pypi.org/project/ipcraze/)).
 
 IPcraze aggregates public or private upstream proxies (`http`, `https`, `socks4`, `socks5`), validates connectivity, exit IP, and anonymity concurrently against an echo endpoint, serves latency-weighted leases and single-call failovers, exposes a drop-in HTTP/HTTPS `CONNECT` forward proxy port (`:8080`), persists state across restarts, and ships with a Next.js management dashboard.
 
@@ -22,22 +26,28 @@ IPcraze aggregates public or private upstream proxies (`http`, `https`, `socks4`
 
 ---
 
-## Install as a Python Package (`pip install`)
+## Install as a Python Package (`pip install ipcraze`)
 
-Install **IPcraze** directly from GitHub (`mikaelkraft/ipcraze`), PyPI (once published), or a local clone:
+**IPcraze** is published on [PyPI](https://pypi.org/project/ipcraze/) (Python 3.10–3.14):
 
 ```bash
-# Install directly from GitHub
-pip install "git+https://github.com/mikaelkraft/ipcraze.git"
+# Install from PyPI
+pip install ipcraze
+
+# Upgrade to the latest release
+pip install --upgrade ipcraze
 
 # Install with optional dev/test extras
-pip install "ipcraze[dev] @ git+https://github.com/mikaelkraft/ipcraze.git"
+pip install "ipcraze[dev]"
 
-# Or from PyPI (once published)
-pip install ipcraze
-pip install "ipcraze[all]"
+# Or install globally as an isolated CLI tool (uv / pipx)
+uv tool install ipcraze
+# pipx install ipcraze
 
-# Or from a local clone (root or ./proxy_service)
+# Or install latest development main directly from GitHub
+pip install "git+https://github.com/mikaelkraft/ipcraze.git"
+
+# Or editable install from a local clone
 pip install -e ".[dev]"
 ```
 
@@ -85,6 +95,8 @@ IPCRAZE_API_KEY="ipc_your_issued_scoped_key"
 | `POST /proxies/lease` | Lease a latency-weighted proxy URL (`http`/`https`/`socks4`/`socks5`) | `protocols`, `prefer_https`, `anonymity`, `country`, `session_id` |
 | `POST /proxies/evict` | Immediately quarantine a blocked/dead proxy and trigger replenishment | `proxy_id`, `reason` |
 | `GET /pool` | Verify key auth (`viewer.authenticated`) and inspect pool health (`metrics.healthy_count`) | — |
+| `GET / POST /keys` | List or mint labeled revocable app keys (up to 5 active keys per user account; unlimited for Admin) | `label` |
+| `DELETE /keys/:keyId` | Immediately revoke a single app key without affecting other active keys on the account | `keyId` path param |
 
 ### Drop-in TypeScript / Next.js Server Helper
 
@@ -125,7 +137,12 @@ HEADERS = {"Authorization": f"Bearer {IPCRAZE_API_KEY}"}
 resp = requests.post(
     f"{IPCRAZE_API_BASE}/relay",
     headers=HEADERS,
-    json={"target_url": "https://api.ipify.org?format=json", "max_attempts": 3},
+    json={
+        "target_url": "https://api.ipify.org?format=json",
+        "max_attempts": 3,
+        "include_body": True,
+        "retry_on_status": [403, 429, 502, 503],
+    },
     timeout=20,
 )
 resp.raise_for_status()
@@ -153,7 +170,7 @@ cd ipcraze
 ├── app/                     # Next.js App Router pages & /api/v1/* Node runtime routes
 ├── components/              # React Control Plane UI components
 ├── lib/                     # Node.js ProxyPoolEngine & shared TypeScript types
-├── public/                  # Static SVG brand assets (ipcraze-logo*.svg)
+├── public/                  # Downloadable brand assets (ipcraze-logo*.svg/.png, favicon.ico, og-image.png)
 ├── proxy_service/
 │   ├── pyproject.toml       # Standalone FastAPI package definition (`ipcraze`)
 │   ├── ipcraze/             # Python FastAPI app, pool engine, gateway, SQLite store, alerts
@@ -183,7 +200,7 @@ Set identical `PROXY_POOL_API_KEY` values in both `.env` and `proxy_service/.env
 - `TENANT_MODE`: `"personal"` (master key only) or `"team"` (allow users to mint `ipc_...` keys).
 - `CHARGE_FOR_TEAM_MODE`: `"false"` by default so forkers and `pip install ipcraze` self-hosters run free; set `"true"` to require monthly/yearly checkout on your hosted server.
 - `TEAM_PRICE_MONTHLY` / `TEAM_PRICE_YEARLY` / `TEAM_CURRENCY` / `PLAN_GRACE_DAYS`: Subscription pricing (default `$2.00/mo`, `$20.00/yr`, `USD`, `3`-day renewal grace period before auto-pause).
-- `PAYMENT_PROVIDERS`: Comma-separated list of enabled gateways (`stripe,paypal,flutterwave`) — configure only the provider keys you want (`STRIPE_SECRET_KEY`/`STRIPE_WEBHOOK_SECRET`, `PAYPAL_CLIENT_ID`/`PAYPAL_CLIENT_SECRET`/`PAYPAL_WEBHOOK_ID`, `FLUTTERWAVE_CLIENT_ID`/`FLUTTERWAVE_CLIENT_SECRET`/`FLUTTERWAVE_SECRET_HASH` for Flutterwave v4 OAuth 2.0).
+- `PAYMENT_PROVIDERS`: Comma-separated list of enabled gateways (`stripe,paypal,flutterwave`) — configure only the provider keys you want (`STRIPE_SECRET_KEY`/`STRIPE_WEBHOOK_SECRET`, `PAYPAL_CLIENT_ID`/`PAYPAL_CLIENT_SECRET`, `FLUTTERWAVE_CLIENT_ID`/`FLUTTERWAVE_CLIENT_SECRET`/`FLUTTERWAVE_ENCRYPTION_KEY` for Flutterwave v4 OAuth 2.0).
 - `USERS_CSV_PATH` & `PASSCODE_VAULT_SECRET`: Local zero-database user CSV ledger path (default `.data/ipcraze-users.csv` / `data/ipcraze-users.csv`) and 32+ char vault secret used to encrypt passcodes before writing to CSV.
 - `INACTIVE_TTL_DAYS` / `AUTO_EVICT_INACTIVE`: Auto-prune unused zero-response tenant keys (1–90 days).
 - `CORS_ORIGINS`: Set to your deployed frontend origin (e.g. `https://app.yourdomain.com`).
@@ -208,7 +225,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. By default the UI talks to its built-in `/api/v1/*` routes; to drive the Python backend instead, open **FastAPI Deployment** and connect `http://127.0.0.1:8000/v1`.
+Open `http://localhost:3000`. By default the UI talks to its built-in `/api/v1/*` routes; to drive the Python backend instead, open **API Docs** (`/docs`) and configure the Custom Backend URL override to `http://127.0.0.1:8000/v1`.
 
 ### 5. Verification Before Pushing to Your Fork
 
@@ -233,27 +250,27 @@ docker run -d \
   ipcraze-fastapi
 ```
 
-### Publish to PyPI
+### Publish a New Release to PyPI
 
 ```bash
-pip install ".[publish]"
-python -m build
-twine check dist/*
+cd proxy_service
+rm -rf dist build *.egg-info
+python3 -m build
 
-# Upload to TestPyPI first (optional)
-twine upload --repository testpypi dist/*
+# Upload via uv (recommended)
+uv publish --token "$PYPI_API_TOKEN" dist/*
 
-# Upload to PyPI
-twine upload dist/*
+# Or via twine
+# twine check dist/* && twine upload dist/*
 ```
 
 ---
 
 ## Frameworks & Tech Stack
 
-- **Frontend**: Next.js 15 (App Router), React 19, TypeScript 5, Tailwind CSS v4, Motion (`motion/react`), Lucide React (`lucide-react`), ESLint 9.
+- **Frontend**: Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS v4, Phosphor Icons (`@phosphor-icons/react`), ESLint 9.
 - **Backend (`proxy_service/`)**: Python 3.14 (compatible with 3.10+), FastAPI, Uvicorn, Pydantic v2 & Pydantic Settings, `aiohttp`, `aiohttp-socks`, `asyncio`, SQLite (stdlib `sqlite3` WAL mode), `pytest` + `pytest-asyncio` + `httpx`.
-- **Built-in Node.js Fallback Runtime (`lib/proxy-pool-engine.ts`)**: Native `node:net`, `node:tls`, `node:dns/promises`, `node:crypto`, `node:fs`.
+- **Built-in Node.js Runtime (`lib/proxy-pool-engine.ts`)**: Native `node:net`, `node:tls`, `node:zlib`, `node:dns/promises`, `node:crypto`, `node:fs`, and Neon PostgreSQL (`@neondatabase/serverless`).
 
 ---
 

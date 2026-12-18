@@ -107,7 +107,6 @@ export default function WorkspaceAdminPanel({
   const [adsenseClientDraft, setAdsenseClientDraft] = useState<string | null>(null);
   const [adsenseSlotTopDraft, setAdsenseSlotTopDraft] = useState<string | null>(null);
   const [adsenseSlotBottomDraft, setAdsenseSlotBottomDraft] = useState<string | null>(null);
-  const [customAdBadgeDraft, setCustomAdBadgeDraft] = useState<string | null>(null);
   const [customAdTitleDraft, setCustomAdTitleDraft] = useState<string | null>(null);
   const [customAdDescDraft, setCustomAdDescDraft] = useState<string | null>(null);
   const [customAdCtaDraft, setCustomAdCtaDraft] = useState<string | null>(null);
@@ -942,18 +941,7 @@ export default function WorkspaceAdminPanel({
 
         {(adsProviderDraft ?? config?.ads_provider ?? 'none') === 'custom' && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="space-y-1 text-xs">
-              <span className="font-medium text-slate-700 dark:text-slate-300">Badge Label</span>
-              <input
-                type="text"
-                maxLength={24}
-                value={customAdBadgeDraft ?? config?.custom_ad_badge ?? 'Sponsored'}
-                onChange={(e) => setCustomAdBadgeDraft(e.target.value)}
-                placeholder="Sponsored"
-                className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900 px-3 text-xs text-slate-900 dark:text-slate-100 focus:border-[#f05e0c] focus:outline-none"
-              />
-            </label>
-            <label className="space-y-1 text-xs">
+            <label className="space-y-1 text-xs sm:col-span-2">
               <span className="font-medium text-slate-700 dark:text-slate-300">Headline Title</span>
               <input
                 type="text"
@@ -1038,7 +1026,6 @@ export default function WorkspaceAdminPanel({
                   adsense_client: adsenseClientDraft ?? config?.adsense_client ?? '',
                   adsense_slot_top: adsenseSlotTopDraft ?? config?.adsense_slot_top ?? '',
                   adsense_slot_bottom: adsenseSlotBottomDraft ?? config?.adsense_slot_bottom ?? '',
-                  custom_ad_badge: customAdBadgeDraft ?? config?.custom_ad_badge ?? 'Sponsored',
                   custom_ad_title: customAdTitleDraft ?? config?.custom_ad_title ?? '',
                   custom_ad_description: customAdDescDraft ?? config?.custom_ad_description ?? '',
                   custom_ad_cta: customAdCtaDraft ?? config?.custom_ad_cta ?? 'Learn More',

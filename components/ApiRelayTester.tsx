@@ -46,6 +46,8 @@ export default function ApiRelayTester({
   const [sessionId, setSessionId] = useState('');
   const [maxAttempts, setMaxAttempts] = useState(2);
   const [timeoutSec, setTimeoutSec] = useState(6);
+  const [includeBody, setIncludeBody] = useState(true);
+  const [retryOnStatusText, setRetryOnStatusText] = useState('403, 429, 502, 503');
   const [headersText, setHeadersText] = useState('{\n  "Accept": "application/json"\n}');
   const [bodyText, setBodyText] = useState('');
 
@@ -82,6 +84,14 @@ export default function ApiRelayTester({
     }
   }, [headersText]);
 
+  const parsedRetryStatuses = useMemo(() => {
+    const nums = retryOnStatusText
+      .split(/[,\s]+/)
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n >= 100 && n <= 599);
+    return Array.from(new Set(nums)).slice(0, 20);
+  }, [retryOnStatusText]);
+
   const curlSnippet = useMemo(() => {
     const origin =
       typeof window !== 'undefined' && normalizedBase.startsWith('/')
@@ -93,6 +103,8 @@ export default function ApiRelayTester({
       max_attempts: maxAttempts,
       timeout_sec: timeoutSec,
     };
+    if (includeBody) payload.include_body = true;
+    if (parsedRetryStatuses.length > 0) payload.retry_on_status = parsedRetryStatuses;
     if (protocols.length > 0) payload.protocols = protocols;
     if (anonymity) payload.anonymity = anonymity;
     if (country.trim()) payload.country = country.trim().toUpperCase();
@@ -110,9 +122,11 @@ export default function ApiRelayTester({
     anonymity,
     bodyText,
     country,
+    includeBody,
     maxAttempts,
     method,
     normalizedBase,
+    parsedRetryStatuses,
     protocols,
     sessionId,
     targetUrl,
@@ -152,6 +166,8 @@ export default function ApiRelayTester({
           session_id: sessionId.trim() || undefined,
           anonymity: anonymity || undefined,
           country: country.trim() ? country.trim().toUpperCase() : undefined,
+          include_body: includeBody,
+          retry_on_status: parsedRetryStatuses.length > 0 ? parsedRetryStatuses : undefined,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as RelayResponse & { detail?: string };
@@ -189,6 +205,8 @@ export default function ApiRelayTester({
           session_id: sessionId.trim() || undefined,
           anonymity: anonymity || undefined,
           country: country.trim() ? country.trim().toUpperCase() : undefined,
+          include_body: includeBody,
+          retry_on_status: parsedRetryStatuses.length > 0 ? parsedRetryStatuses : undefined,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as LeaseResponse & { detail?: string };
@@ -388,6 +406,30 @@ export default function ApiRelayTester({
             </div>
           </div>
 
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Retry on Status Codes
+              </label>
+              <input
+                type="text"
+                value={retryOnStatusText}
+                onChange={(e) => setRetryOnStatusText(e.target.value)}
+                placeholder="403, 429, 502, 503"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-900 focus:border-orange-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </div>
+            <label className="flex items-center gap-2.5 self-end rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-xs font-medium text-slate-700 cursor-pointer dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-200">
+              <input
+                type="checkbox"
+                checked={includeBody}
+                onChange={(e) => setIncludeBody(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 accent-[#f05e0c]"
+              />
+              <span>Return full decoded body (up to 128 KB)</span>
+            </label>
+          </div>
+
           <div>
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               Custom Headers (JSON)
@@ -537,11 +579,19 @@ export default function ApiRelayTester({
                 </p>
               )}
               <div className="mt-3">
-                <div className="mb-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Body Preview
+                <div className="mb-1 flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  <span>
+                    {relayResult.body !== undefined ? 'Decoded Response Body' : 'Body Preview'}
+                  </span>
+                  {relayResult.body !== undefined && (
+                    <span className="font-mono text-[11px] font-normal">
+                      {relayResult.body.length.toLocaleString()} chars
+                      {relayResult.body_truncated ? ' (capped at limit)' : ''}
+                    </span>
+                  )}
                 </div>
-                <pre className="max-h-56 overflow-auto rounded-xl bg-slate-950 p-3 font-mono text-xs text-emerald-300">
-                  {relayResult.body_preview || '(empty response body)'}
+                <pre className="max-h-64 overflow-auto rounded-xl bg-slate-950 p-3 font-mono text-xs text-emerald-300">
+                  {(relayResult.body ?? relayResult.body_preview) || '(empty response body)'}
                 </pre>
               </div>
             </div>

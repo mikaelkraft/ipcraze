@@ -24,7 +24,6 @@
     "@neondatabase/serverless": "^1.2.2",
     "@phosphor-icons/react": "^2.1.10",
     "clsx": "^2.1.1",
-    "lucide-react": "^0.553.0",
     "motion": "^12.23.24",
     "next": "^16.5.1",
     "pg": "^8.16.0",

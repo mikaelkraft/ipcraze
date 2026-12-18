@@ -26,6 +26,7 @@ from .csv_ledger import (
     write_csv_ledger_file,
 )
 from .models import (
+    AdsProvider,
     AnonymityLevel,
     ApiKeyCreateResponse,
     ApiKeyListResponse,
@@ -78,6 +79,38 @@ HTML_TABLE_RE = re.compile(
 USER_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,47}$")
 HEADER_NAME_RE = re.compile(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$")
 ISO2_RE = re.compile(r"^[A-Z]{2}$")
+ADSENSE_CLIENT_RE = re.compile(r"^ca-pub-\d{8,24}$", re.IGNORECASE)
+AD_SLOT_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+VALID_ADS_PROVIDERS: set[str] = {"none", "adsense", "custom"}
+
+
+def _sanitize_adsense_client(val: Any) -> str:
+    if not isinstance(val, str):
+        return ""
+    cleaned = val.strip()
+    return cleaned if ADSENSE_CLIENT_RE.match(cleaned) else ""
+
+
+def _sanitize_ad_slot(val: Any) -> str:
+    if not isinstance(val, str):
+        return ""
+    cleaned = val.strip()
+    return cleaned if AD_SLOT_RE.match(cleaned) else ""
+
+
+def _sanitize_https_url(val: Any) -> str:
+    if not isinstance(val, str):
+        return ""
+    cleaned = val.strip()
+    if not cleaned:
+        return ""
+    try:
+        parsed = urlparse(cleaned)
+        if parsed.scheme.lower() == "https" and parsed.netloc:
+            return cleaned
+    except Exception:
+        pass
+    return ""
 MAX_RELAY_RESPONSE_BODY_BYTES = 131072
 MAX_USER_API_KEYS = 5
 GEOIP_CACHE_MAX_ENTRIES = 5000
@@ -321,6 +354,20 @@ class ProxyPoolManager:
             parsed_providers or ["stripe", "paypal", "flutterwave"]  # type: ignore[assignment]
         )
 
+        # Optional Advertising & Sponsorships configuration
+        self.ads_enabled: bool = False
+        self.ads_provider: AdsProvider = "none"
+        self.ads_hide_for_paid_tenants: bool = True
+        self.adsense_client: str = ""
+        self.adsense_slot_top: str = ""
+        self.adsense_slot_bottom: str = ""
+        self.custom_ad_badge: str = "sponsored"
+        self.custom_ad_title: str = ""
+        self.custom_ad_description: str = ""
+        self.custom_ad_cta: str = "Learn More"
+        self.custom_ad_url: str = ""
+        self.custom_ad_image_url: str = ""
+
         # Metrics & alert throttling
         self.total_leases: int = 0
         self.total_evictions: int = 0
@@ -399,6 +446,30 @@ class ProxyPoolManager:
                     if p in {"stripe", "paypal", "flutterwave"}
                 ]
                 self.enabled_payment_providers = valid_p  # type: ignore[assignment]
+            if isinstance(saved_cfg.get("ads_enabled"), bool):
+                self.ads_enabled = saved_cfg["ads_enabled"]
+            if saved_cfg.get("ads_provider") in VALID_ADS_PROVIDERS:
+                self.ads_provider = saved_cfg["ads_provider"]
+            if isinstance(saved_cfg.get("ads_hide_for_paid_tenants"), bool):
+                self.ads_hide_for_paid_tenants = saved_cfg["ads_hide_for_paid_tenants"]
+            if isinstance(saved_cfg.get("adsense_client"), str):
+                self.adsense_client = _sanitize_adsense_client(saved_cfg["adsense_client"])
+            if isinstance(saved_cfg.get("adsense_slot_top"), str):
+                self.adsense_slot_top = _sanitize_ad_slot(saved_cfg["adsense_slot_top"])
+            if isinstance(saved_cfg.get("adsense_slot_bottom"), str):
+                self.adsense_slot_bottom = _sanitize_ad_slot(saved_cfg["adsense_slot_bottom"])
+            if isinstance(saved_cfg.get("custom_ad_badge"), str):
+                self.custom_ad_badge = saved_cfg["custom_ad_badge"].strip()[:24] or "sponsored"
+            if isinstance(saved_cfg.get("custom_ad_title"), str):
+                self.custom_ad_title = saved_cfg["custom_ad_title"].strip()[:90]
+            if isinstance(saved_cfg.get("custom_ad_description"), str):
+                self.custom_ad_description = saved_cfg["custom_ad_description"].strip()[:200]
+            if isinstance(saved_cfg.get("custom_ad_cta"), str):
+                self.custom_ad_cta = saved_cfg["custom_ad_cta"].strip()[:32] or "Learn More"
+            if isinstance(saved_cfg.get("custom_ad_url"), str):
+                self.custom_ad_url = _sanitize_https_url(saved_cfg["custom_ad_url"])
+            if isinstance(saved_cfg.get("custom_ad_image_url"), str):
+                self.custom_ad_image_url = _sanitize_https_url(saved_cfg["custom_ad_image_url"])
 
         saved_manual = self._store.load_kv("manual_sources")
         if isinstance(saved_manual, dict):
@@ -483,6 +554,18 @@ class ProxyPoolManager:
                 "team_currency": self.team_currency,
                 "plan_grace_days": self.plan_grace_days,
                 "enabled_payment_providers": self.enabled_payment_providers,
+                "ads_enabled": self.ads_enabled,
+                "ads_provider": self.ads_provider,
+                "ads_hide_for_paid_tenants": self.ads_hide_for_paid_tenants,
+                "adsense_client": self.adsense_client,
+                "adsense_slot_top": self.adsense_slot_top,
+                "adsense_slot_bottom": self.adsense_slot_bottom,
+                "custom_ad_badge": self.custom_ad_badge,
+                "custom_ad_title": self.custom_ad_title,
+                "custom_ad_description": self.custom_ad_description,
+                "custom_ad_cta": self.custom_ad_cta,
+                "custom_ad_url": self.custom_ad_url,
+                "custom_ad_image_url": self.custom_ad_image_url,
             },
         )
         self._store.save_kv(
@@ -1584,6 +1667,18 @@ class ProxyPoolManager:
             enabled_payment_providers=list(self.enabled_payment_providers),
             payment_providers_status=providers_status,
             users_csv_path=self._settings.users_csv_path if is_admin else "",
+            ads_enabled=self.ads_enabled,
+            ads_provider=self.ads_provider,
+            ads_hide_for_paid_tenants=self.ads_hide_for_paid_tenants,
+            adsense_client=self.adsense_client,
+            adsense_slot_top=self.adsense_slot_top,
+            adsense_slot_bottom=self.adsense_slot_bottom,
+            custom_ad_badge=self.custom_ad_badge,
+            custom_ad_title=self.custom_ad_title,
+            custom_ad_description=self.custom_ad_description,
+            custom_ad_cta=self.custom_ad_cta,
+            custom_ad_url=self.custom_ad_url,
+            custom_ad_image_url=self.custom_ad_image_url,
         )
 
     def _record_manual_sources(self, owner_key: str, urls: list[str]) -> None:
@@ -1654,6 +1749,30 @@ class ProxyPoolManager:
                 self.plan_grace_days = patch.plan_grace_days
             if patch.enabled_payment_providers is not None:
                 self.enabled_payment_providers = list(dict.fromkeys(patch.enabled_payment_providers))
+            if patch.ads_enabled is not None:
+                self.ads_enabled = patch.ads_enabled
+            if patch.ads_provider is not None and patch.ads_provider in VALID_ADS_PROVIDERS:
+                self.ads_provider = patch.ads_provider
+            if patch.ads_hide_for_paid_tenants is not None:
+                self.ads_hide_for_paid_tenants = patch.ads_hide_for_paid_tenants
+            if patch.adsense_client is not None:
+                self.adsense_client = _sanitize_adsense_client(patch.adsense_client)
+            if patch.adsense_slot_top is not None:
+                self.adsense_slot_top = _sanitize_ad_slot(patch.adsense_slot_top)
+            if patch.adsense_slot_bottom is not None:
+                self.adsense_slot_bottom = _sanitize_ad_slot(patch.adsense_slot_bottom)
+            if patch.custom_ad_badge is not None:
+                self.custom_ad_badge = patch.custom_ad_badge.strip()[:24] or "sponsored"
+            if patch.custom_ad_title is not None:
+                self.custom_ad_title = patch.custom_ad_title.strip()[:90]
+            if patch.custom_ad_description is not None:
+                self.custom_ad_description = patch.custom_ad_description.strip()[:200]
+            if patch.custom_ad_cta is not None:
+                self.custom_ad_cta = patch.custom_ad_cta.strip()[:32] or "Learn More"
+            if patch.custom_ad_url is not None:
+                self.custom_ad_url = _sanitize_https_url(patch.custom_ad_url)
+            if patch.custom_ad_image_url is not None:
+                self.custom_ad_image_url = _sanitize_https_url(patch.custom_ad_image_url)
 
         if patch.enabled_sources is not None:
             cleaned = [s.strip() for s in patch.enabled_sources if s.strip()]

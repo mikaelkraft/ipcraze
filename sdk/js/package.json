@@ -43,7 +43,7 @@
     }
   },
   "bin": {
-    "ipcraze": "./dist/esm/cli.js"
+    "ipcraze": "dist/esm/cli.js"
   },
   "files": [
     "dist",

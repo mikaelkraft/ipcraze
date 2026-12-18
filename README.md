@@ -1,9 +1,21 @@
-# IPcraze
+<p align="center">
+  <a href="https://ipcraze.pages.dev">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="public/ipcraze-logo-dark.png" />
+      <source media="(prefers-color-scheme: light)" srcset="public/ipcraze-logo.png" />
+      <img alt="IPcraze — High-Concurrency Rotating Proxy Pool" src="public/ipcraze-logo.png" width="280" />
+    </picture>
+  </a>
+</p>
 
-[![npm version](https://img.shields.io/npm/v/ipcraze.svg)](https://www.npmjs.com/package/ipcraze)
-[![PyPI version](https://img.shields.io/pypi/v/ipcraze.svg)](https://pypi.org/project/ipcraze/)
-[![Python versions](https://img.shields.io/pypi/pyversions/ipcraze.svg)](https://pypi.org/project/ipcraze/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-orange.svg)](https://github.com/mikaelkraft/ipcraze/blob/main/LICENSE)
+<p align="center">
+  <a href="https://www.npmjs.com/package/ipcraze"><img src="https://img.shields.io/npm/v/ipcraze.svg" alt="npm version" /></a>
+  <a href="https://pypi.org/project/ipcraze/"><img src="https://img.shields.io/pypi/v/ipcraze.svg" alt="PyPI version" /></a>
+  <a href="https://pypi.org/project/ipcraze/"><img src="https://img.shields.io/pypi/pyversions/ipcraze.svg" alt="Python versions" /></a>
+  <a href="https://github.com/mikaelkraft/ipcraze/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-orange.svg" alt="License: MIT" /></a>
+</p>
+
+# IPcraze
 
 Self-hosted, high-concurrency rotating proxy pool microservice and web control plane by **[Mikael Kraft](https://x.com/mikaelkraft)** (`github.com/mikaelkraft/ipcraze` · [Live Control Plane](https://ipcraze.pages.dev) · [API Docs](https://ipcraze.pages.dev/docs) · [npm](https://www.npmjs.com/package/ipcraze) · [PyPI](https://pypi.org/project/ipcraze/)).
 

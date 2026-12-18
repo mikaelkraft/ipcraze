@@ -236,9 +236,50 @@ async def patch_pool_config(
 
 
 @app.post("/v1/pool/replenish")
-async def replenish_pool(_principal: AuthPrincipal = Depends(require_auth)) -> dict[str, int]:
+async def replenish_pool(
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> dict[str, int | str]:
+    principal: AuthPrincipal | None = None
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization[7:].strip()
+        if token:
+            principal = pool_manager.authenticate_token(token, require_admin=False)
+            if principal is None:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid or evicted API key",
+                )
+            allowed, retry_after = pool_manager.check_principal_rate_limit(principal)
+            if not allowed:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=f"Tenant RPM limit exceeded; retry in {retry_after}s",
+                    headers={"Retry-After": str(retry_after)},
+                )
+
+    client_ip = (
+        request.headers.get("cf-connecting-ip")
+        or (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+        or request.headers.get("x-real-ip")
+        or (request.client.host if request.client else "local")
+    )
+    cooldown = pool_manager.check_replenish_cooldown(principal, client_ip)
+    if not cooldown["allowed"]:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=cooldown["detail"],
+            headers={"Retry-After": str(cooldown["retry_after_sec"])},
+        )
+
+    cooldown_sec, next_allowed_at = pool_manager.record_replenish_cooldown(principal, client_ip)
     admitted = await pool_manager.replenish_pool()
-    return {"admitted": admitted}
+    return {
+        "admitted": admitted,
+        "role": principal.role if principal is not None else "anonymous",
+        "cooldown_sec": cooldown_sec,
+        "next_allowed_at": next_allowed_at,
+    }
 
 
 @app.post("/v1/pool/sources/reinject", response_model=PoolConfigView)

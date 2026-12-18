@@ -374,6 +374,7 @@ class ProxyPoolManager:
         self.total_relays: int = 0
         self.successful_relays: int = 0
         self.last_replenish_at: datetime | None = None
+        self._replenish_cooldowns: dict[str, float] = {}
         self._host_public_ip: str | None = None
         self._last_alert_ts: float = 0.0
         self.gateway_active_connections_fn: Any = lambda: 0
@@ -2235,6 +2236,105 @@ class ProxyPoolManager:
             (match.group(0) if match else None),
             (_normalize_iso2(loc_match.group(1)) if loc_match else None),
         )
+
+    VISITOR_REPLENISH_COOLDOWN_SEC = 2 * 60 * 60  # 2 hours
+    ADMIN_REPLENISH_COOLDOWN_SEC = 5 * 60  # 5 minutes
+    MAX_REPLENISH_COOLDOWN_ENTRIES = 4096
+
+    @staticmethod
+    def _format_cooldown_duration(total_seconds: int) -> str:
+        secs = max(1, int(total_seconds))
+        hours = secs // 3600
+        mins = (secs % 3600) // 60
+        rem_secs = secs % 60
+        if hours > 0:
+            return f"{hours}h {mins}m" if mins > 0 else f"{hours}h"
+        if mins > 0:
+            return f"{mins}m {rem_secs}s" if rem_secs > 0 else f"{mins}m"
+        return f"{rem_secs}s"
+
+    def _replenish_cooldown_scope(
+        self, principal: AuthPrincipal | None, client_ip: str
+    ) -> tuple[bool, int, list[str]]:
+        if principal is not None and principal.role == "admin":
+            return True, self.ADMIN_REPLENISH_COOLDOWN_SEC, ["admin"]
+        clean_ip = (client_ip or "").strip() or "local"
+        keys = [f"visitor_ip:{clean_ip}"]
+        if principal is not None and principal.tenant_id:
+            keys.append(f"visitor_tenant:{principal.tenant_id}")
+        return False, self.VISITOR_REPLENISH_COOLDOWN_SEC, keys
+
+    def _prune_replenish_cooldowns(self, now_ts: float) -> None:
+        max_window = float(self.VISITOR_REPLENISH_COOLDOWN_SEC)
+        expired = [k for k, ts in self._replenish_cooldowns.items() if now_ts - ts >= max_window]
+        for k in expired:
+            self._replenish_cooldowns.pop(k, None)
+        while len(self._replenish_cooldowns) > self.MAX_REPLENISH_COOLDOWN_ENTRIES:
+            oldest = next(iter(self._replenish_cooldowns))
+            self._replenish_cooldowns.pop(oldest, None)
+
+    def check_replenish_cooldown(
+        self, principal: AuthPrincipal | None, client_ip: str
+    ) -> dict[str, Any]:
+        now_ts = time.time()
+        is_admin, cooldown_sec, keys = self._replenish_cooldown_scope(principal, client_ip)
+        self._prune_replenish_cooldowns(now_ts)
+
+        if self._replenish_task is not None and not self._replenish_task.done():
+            next_at = datetime.fromtimestamp(now_ts + 15, tz=timezone.utc).isoformat()
+            return {
+                "allowed": False,
+                "in_flight": True,
+                "retry_after_sec": 15,
+                "cooldown_sec": cooldown_sec,
+                "next_allowed_at": next_at,
+                "detail": "A pool validation pass is already running automatically. Please wait a moment.",
+            }
+
+        max_remaining = 0
+        for key in keys:
+            last_ts = self._replenish_cooldowns.get(key)
+            if last_ts is not None:
+                remaining = cooldown_sec - int(now_ts - last_ts)
+                if remaining > max_remaining:
+                    max_remaining = remaining
+
+        if max_remaining > 0:
+            next_at = datetime.fromtimestamp(now_ts + max_remaining, tz=timezone.utc).isoformat()
+            wait_label = self._format_cooldown_duration(max_remaining)
+            detail = (
+                f"Admin manual run is limited to once every 5 minutes (pool refreshes automatically). Wait {wait_label} before running again."
+                if is_admin
+                else f"The pool refreshes automatically. Manual runs are limited to once every 2 hours for visitors — wait {wait_label} before running again."
+            )
+            return {
+                "allowed": False,
+                "in_flight": False,
+                "retry_after_sec": max_remaining,
+                "cooldown_sec": cooldown_sec,
+                "next_allowed_at": next_at,
+                "detail": detail,
+            }
+
+        return {
+            "allowed": True,
+            "in_flight": False,
+            "retry_after_sec": 0,
+            "cooldown_sec": cooldown_sec,
+            "next_allowed_at": None,
+        }
+
+    def record_replenish_cooldown(
+        self, principal: AuthPrincipal | None, client_ip: str
+    ) -> tuple[int, str]:
+        now_ts = time.time()
+        _, cooldown_sec, keys = self._replenish_cooldown_scope(principal, client_ip)
+        self._prune_replenish_cooldowns(now_ts)
+        for key in keys:
+            self._replenish_cooldowns.pop(key, None)
+            self._replenish_cooldowns[key] = now_ts
+        next_at = datetime.fromtimestamp(now_ts + cooldown_sec, tz=timezone.utc).isoformat()
+        return cooldown_sec, next_at
 
     async def replenish_pool(self) -> int:
         async with self._lock:

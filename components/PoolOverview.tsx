@@ -27,6 +27,7 @@ interface PoolOverviewProps {
   snapshot: PoolSnapshot | null;
   loading: boolean;
   replenishing: boolean;
+  replenishCooldownSec?: number;
   error: string | null;
   apiKey: string;
   onApiKeyChange: (key: string) => void;
@@ -77,6 +78,7 @@ export default function PoolOverview({
   snapshot,
   loading,
   replenishing,
+  replenishCooldownSec = 0,
   error,
   apiKey,
   onApiKeyChange,
@@ -582,14 +584,18 @@ export default function PoolOverview({
               <button
                 type="button"
                 onClick={onReplenish}
-                disabled={replenishing}
-                className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#f05e0c] px-4 py-2 text-xs font-medium text-white hover:bg-[#d94e04] disabled:opacity-60 transition-colors"
+                disabled={replenishing || replenishCooldownSec > 0}
+                className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#f05e0c] px-4 py-2 text-xs font-medium text-white hover:bg-[#d94e04] disabled:cursor-not-allowed disabled:opacity-60 transition-colors"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${replenishing ? 'animate-spin' : ''}`}
                   aria-hidden="true"
                 />
-                {replenishing ? 'Scraping & Validating...' : 'Run Replenishment'}
+                {replenishing
+                  ? 'Scraping & Validating...'
+                  : replenishCooldownSec > 0
+                    ? `Cooldown (${Math.ceil(replenishCooldownSec / 60)}m left)`
+                    : 'Run Replenishment'}
               </button>
             )}
           </div>

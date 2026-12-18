@@ -95,6 +95,24 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const VALID_PROVIDERS: PaymentProvider[] = ['stripe', 'paypal', 'flutterwave'];
 const VALID_ADS_PROVIDERS: AdsProvider[] = ['none', 'adsense', 'custom'];
 
+export const VISITOR_REPLENISH_COOLDOWN_SEC = 2 * 60 * 60; // 2 hours
+export const ADMIN_REPLENISH_COOLDOWN_SEC = 5 * 60; // 5 minutes
+const MAX_REPLENISH_COOLDOWN_ENTRIES = 4096;
+
+function formatCooldownDuration(totalSeconds: number): string {
+  const secs = Math.max(1, Math.ceil(totalSeconds));
+  const hours = Math.floor(secs / 3600);
+  const mins = Math.floor((secs % 3600) / 60);
+  const remSecs = secs % 60;
+  if (hours > 0) {
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  }
+  if (mins > 0) {
+    return remSecs > 0 ? `${mins}m ${remSecs}s` : `${mins}m`;
+  }
+  return `${remSecs}s`;
+}
+
 function sanitizeAdsenseClient(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   const cleaned = raw.trim();
@@ -1290,6 +1308,7 @@ class ProxyPoolEngine {
   private completedCheckoutResults = new Map<string, TenantCreateResponse>();
   private reinstatementGrants = new Map<string, ReinstatementGrant>();
   private pendingEmails: PendingEmailItem[] = [];
+  private replenishCooldowns = new Map<string, number>();
 
   private totalLeases = 0;
   private totalEvictions = 0;
@@ -1804,6 +1823,124 @@ class ProxyPoolEngine {
       );
     }
     return { allowed: true, retryAfterSec: 0 };
+  }
+
+  private getReplenishCooldownKeys(principal: AuthPrincipal | null, clientIp: string): {
+    isAdmin: boolean;
+    cooldownSec: number;
+    keys: string[];
+  } {
+    if (principal?.role === 'admin') {
+      return {
+        isAdmin: true,
+        cooldownSec: ADMIN_REPLENISH_COOLDOWN_SEC,
+        keys: ['admin'],
+      };
+    }
+    const cleanIp = clientIp.trim() || 'local';
+    const keys = [`visitor_ip:${cleanIp}`];
+    if (principal?.tenantId) {
+      keys.push(`visitor_tenant:${principal.tenantId}`);
+    }
+    return {
+      isAdmin: false,
+      cooldownSec: VISITOR_REPLENISH_COOLDOWN_SEC,
+      keys,
+    };
+  }
+
+  private pruneReplenishCooldowns(nowMs: number): void {
+    const maxWindowMs = VISITOR_REPLENISH_COOLDOWN_SEC * 1000;
+    for (const [k, ts] of this.replenishCooldowns.entries()) {
+      if (nowMs - ts >= maxWindowMs) {
+        this.replenishCooldowns.delete(k);
+      }
+    }
+    while (this.replenishCooldowns.size > MAX_REPLENISH_COOLDOWN_ENTRIES) {
+      const oldestKey = this.replenishCooldowns.keys().next().value;
+      if (!oldestKey) break;
+      this.replenishCooldowns.delete(oldestKey);
+    }
+  }
+
+  checkReplenishCooldown(
+    principal: AuthPrincipal | null,
+    clientIp: string,
+    nowMs: number = Date.now()
+  ): {
+    allowed: boolean;
+    inFlight: boolean;
+    retryAfterSec: number;
+    cooldownSec: number;
+    nextAllowedAt: string | null;
+    detail?: string;
+  } {
+    const { isAdmin, cooldownSec, keys } = this.getReplenishCooldownKeys(principal, clientIp);
+    this.pruneReplenishCooldowns(nowMs);
+
+    if (this.replenishPromise) {
+      return {
+        allowed: false,
+        inFlight: true,
+        retryAfterSec: 15,
+        cooldownSec,
+        nextAllowedAt: new Date(nowMs + 15_000).toISOString(),
+        detail: 'A pool validation pass is already running automatically. Please wait a moment.',
+      };
+    }
+
+    let maxRemainingSec = 0;
+    for (const key of keys) {
+      const lastRunMs = this.replenishCooldowns.get(key);
+      if (typeof lastRunMs === 'number') {
+        const elapsedSec = Math.floor((nowMs - lastRunMs) / 1000);
+        const remaining = cooldownSec - elapsedSec;
+        if (remaining > maxRemainingSec) {
+          maxRemainingSec = remaining;
+        }
+      }
+    }
+
+    if (maxRemainingSec > 0) {
+      const nextAllowedAt = new Date(nowMs + maxRemainingSec * 1000).toISOString();
+      const waitLabel = formatCooldownDuration(maxRemainingSec);
+      const detail = isAdmin
+        ? `Admin manual run is limited to once every 5 minutes (pool refreshes automatically). Wait ${waitLabel} before running again.`
+        : `The pool refreshes automatically. Manual runs are limited to once every 2 hours for visitors — wait ${waitLabel} before running again.`;
+      return {
+        allowed: false,
+        inFlight: false,
+        retryAfterSec: maxRemainingSec,
+        cooldownSec,
+        nextAllowedAt,
+        detail,
+      };
+    }
+
+    return {
+      allowed: true,
+      inFlight: false,
+      retryAfterSec: 0,
+      cooldownSec,
+      nextAllowedAt: null,
+    };
+  }
+
+  recordReplenishCooldown(
+    principal: AuthPrincipal | null,
+    clientIp: string,
+    nowMs: number = Date.now()
+  ): { cooldownSec: number; nextAllowedAt: string } {
+    const { cooldownSec, keys } = this.getReplenishCooldownKeys(principal, clientIp);
+    this.pruneReplenishCooldowns(nowMs);
+    for (const key of keys) {
+      this.replenishCooldowns.delete(key);
+      this.replenishCooldowns.set(key, nowMs);
+    }
+    return {
+      cooldownSec,
+      nextAllowedAt: new Date(nowMs + cooldownSec * 1000).toISOString(),
+    };
   }
 
   private alertsEnabled(): boolean {

@@ -8,6 +8,7 @@ import {
   ArrowDown,
   BookOpen,
   Check,
+  Clock,
   Compass,
   FileText,
   Github,
@@ -176,6 +177,25 @@ const NEXT_FONT_SCALE: Record<FontScale, FontScale> = {
   lg: 'sm',
 };
 
+const STORAGE_REPLENISH_UNTIL_VISITOR = 'ipcraze_replenish_until_visitor';
+const STORAGE_REPLENISH_UNTIL_ADMIN = 'ipcraze_replenish_until_admin';
+const VISITOR_REPLENISH_COOLDOWN_MS = 2 * 60 * 60 * 1000;
+const ADMIN_REPLENISH_COOLDOWN_MS = 5 * 60 * 1000;
+
+function formatCompactCooldown(totalSec: number): string {
+  const secs = Math.max(1, Math.ceil(totalSec));
+  const hours = Math.floor(secs / 3600);
+  const mins = Math.floor((secs % 3600) / 60);
+  const remSecs = secs % 60;
+  if (hours > 0) {
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  }
+  if (mins > 0) {
+    return remSecs > 0 ? `${mins}m ${remSecs}s` : `${mins}m`;
+  }
+  return `${remSecs}s`;
+}
+
 export default function ControlPlaneShell({
   children,
 }: {
@@ -192,6 +212,11 @@ export default function ControlPlaneShell({
   const [snapshot, setSnapshot] = useState<PoolSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [replenishing, setReplenishing] = useState(false);
+  const [replenishUntil, setReplenishUntil] = useState<{ visitor: number; admin: number }>({
+    visitor: 0,
+    admin: 0,
+  });
+  const [cooldownNowMs, setCooldownNowMs] = useState<number>(() => Date.now());
   const [error, setError] = useState<string | null>(null);
 
   const [darkMode, setDarkMode] = useState(true);
@@ -247,6 +272,19 @@ export default function ControlPlaneShell({
           setFontScale(savedFont);
           document.documentElement.style.fontSize = FONT_SCALE_PX[savedFont];
         }
+
+        const savedVisitorUntil = Number(
+          window.localStorage.getItem(STORAGE_REPLENISH_UNTIL_VISITOR) || '0'
+        );
+        const savedAdminUntil = Number(
+          window.localStorage.getItem(STORAGE_REPLENISH_UNTIL_ADMIN) || '0'
+        );
+        const now = Date.now();
+        setReplenishUntil({
+          visitor: Number.isFinite(savedVisitorUntil) && savedVisitorUntil > now ? savedVisitorUntil : 0,
+          admin: Number.isFinite(savedAdminUntil) && savedAdminUntil > now ? savedAdminUntil : 0,
+        });
+        setCooldownNowMs(now);
 
         const params = new URLSearchParams(window.location.search);
         const reinstate = params.get('reinstate')?.trim();
@@ -468,24 +506,122 @@ export default function ControlPlaneShell({
     };
   }, [hydrated, loadSnapshot]);
 
+  const isAdminViewer = snapshot?.viewer?.role === 'admin';
+  const activeReplenishUntil = isAdminViewer ? replenishUntil.admin : replenishUntil.visitor;
+  const replenishCooldownSec =
+    activeReplenishUntil > cooldownNowMs
+      ? Math.max(0, Math.ceil((activeReplenishUntil - cooldownNowMs) / 1000))
+      : 0;
+
+  useEffect(() => {
+    if (activeReplenishUntil <= Date.now()) return;
+    const tick = window.setInterval(() => {
+      const now = Date.now();
+      setCooldownNowMs(now);
+      if (now >= activeReplenishUntil) {
+        window.clearInterval(tick);
+      }
+    }, 1000);
+    return () => window.clearInterval(tick);
+  }, [activeReplenishUntil]);
+
+  const persistReplenishCooldown = useCallback((bucket: 'admin' | 'visitor', untilMs: number) => {
+    setReplenishUntil((prev) => ({ ...prev, [bucket]: untilMs }));
+    setCooldownNowMs(Date.now());
+    try {
+      window.localStorage.setItem(
+        bucket === 'admin' ? STORAGE_REPLENISH_UNTIL_ADMIN : STORAGE_REPLENISH_UNTIL_VISITOR,
+        String(untilMs)
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
   const handleReplenish = useCallback(async () => {
+    const bucket: 'admin' | 'visitor' = isAdminViewer ? 'admin' : 'visitor';
+    const currentUntil = bucket === 'admin' ? replenishUntil.admin : replenishUntil.visitor;
+    const remainingSec = Math.ceil((currentUntil - Date.now()) / 1000);
+    if (remainingSec > 0) {
+      const waitLabel = formatCompactCooldown(remainingSec);
+      setError(
+        bucket === 'admin'
+          ? `Admin manual run is limited to once every 5 minutes (pool refreshes automatically). Wait ${waitLabel} before running again.`
+          : `The pool refreshes automatically. Manual runs are limited to once every 2 hours for visitors — wait ${waitLabel} before running again.`
+      );
+      return;
+    }
+
     setReplenishing(true);
+    setError(null);
     try {
       const res = await fetch(`${normalizedBase}/pool/replenish`, {
         method: 'POST',
         headers: authHeaders(true),
       });
-      const data = (await res.json().catch(() => ({}))) as { detail?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        detail?: string;
+        role?: string;
+        cooldown_sec?: number;
+        retry_after_sec?: number;
+        next_allowed_at?: string;
+        in_flight?: boolean;
+      };
+
+      const resolvedBucket: 'admin' | 'visitor' =
+        data.role === 'admin' || isAdminViewer ? 'admin' : 'visitor';
+      const defaultWindowMs =
+        resolvedBucket === 'admin' ? ADMIN_REPLENISH_COOLDOWN_MS : VISITOR_REPLENISH_COOLDOWN_MS;
+
+      if (res.status === 429) {
+        const parsedNext = data.next_allowed_at ? Date.parse(data.next_allowed_at) : NaN;
+        const headerRetry = Number(res.headers.get('Retry-After') || '0');
+        const retrySec =
+          typeof data.retry_after_sec === 'number' && data.retry_after_sec > 0
+            ? data.retry_after_sec
+            : Number.isFinite(headerRetry) && headerRetry > 0
+              ? headerRetry
+              : Math.ceil(defaultWindowMs / 1000);
+        const untilMs = Number.isFinite(parsedNext)
+          ? parsedNext
+          : Date.now() + retrySec * 1000;
+        if (!data.in_flight) {
+          persistReplenishCooldown(resolvedBucket, untilMs);
+        }
+        throw new Error(
+          data.detail ||
+            `Pool refreshes automatically. Please wait ${formatCompactCooldown(retrySec)} before running again.`
+        );
+      }
+
       if (!res.ok) {
         throw new Error(data.detail || `Replenish failed (HTTP ${res.status})`);
       }
+
+      const parsedNext = data.next_allowed_at ? Date.parse(data.next_allowed_at) : NaN;
+      const untilMs = Number.isFinite(parsedNext)
+        ? parsedNext
+        : Date.now() +
+          (typeof data.cooldown_sec === 'number' && data.cooldown_sec > 0
+            ? data.cooldown_sec * 1000
+            : defaultWindowMs);
+      persistReplenishCooldown(resolvedBucket, untilMs);
+
       await loadSnapshot(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Replenish failed');
     } finally {
       setReplenishing(false);
     }
-  }, [authHeaders, loadSnapshot, normalizedBase]);
+  }, [
+    authHeaders,
+    isAdminViewer,
+    loadSnapshot,
+    normalizedBase,
+    persistReplenishCooldown,
+    replenishUntil.admin,
+    replenishUntil.visitor,
+  ]);
 
   const handleProbeProxy = useCallback(
     async (proxyId: string) => {
@@ -702,16 +838,35 @@ export default function ControlPlaneShell({
             <button
               type="button"
               onClick={() => void handleReplenish()}
-              disabled={replenishing || metrics?.replenish_in_flight}
-              className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#f05e0c] px-3 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#d94e04] disabled:opacity-60"
+              disabled={
+                replenishing ||
+                Boolean(metrics?.replenish_in_flight) ||
+                replenishCooldownSec > 0
+              }
+              title={
+                replenishCooldownSec > 0
+                  ? isAdminViewer
+                    ? `Pool refreshes automatically. Admin cooldown: ${formatCompactCooldown(replenishCooldownSec)} remaining.`
+                    : `Pool refreshes automatically. Visitors can manually run once every 2 hours (${formatCompactCooldown(replenishCooldownSec)} remaining).`
+                  : isAdminViewer
+                    ? 'Trigger manual pool validation (auto-runs in background; 5m admin cooldown)'
+                    : 'Trigger manual pool validation (auto-runs in background; 2h visitor cooldown)'
+              }
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#f05e0c] px-3 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#d94e04] disabled:cursor-not-allowed disabled:opacity-65"
             >
               {replenishing || metrics?.replenish_in_flight ? (
                 <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+              ) : replenishCooldownSec > 0 ? (
+                <Clock className="h-3.5 w-3.5" />
               ) : (
                 <Play className="h-3.5 w-3.5" />
               )}
-              <span className="hidden xs:inline">
-                {replenishing || metrics?.replenish_in_flight ? 'Validating' : 'Run'}
+              <span className={replenishCooldownSec > 0 ? 'font-mono text-[11px]' : 'hidden xs:inline'}>
+                {replenishing || metrics?.replenish_in_flight
+                  ? 'Validating'
+                  : replenishCooldownSec > 0
+                    ? formatCompactCooldown(replenishCooldownSec)
+                    : 'Run'}
               </span>
             </button>
 
@@ -1003,6 +1158,7 @@ export default function ControlPlaneShell({
             snapshot={snapshot}
             loading={loading}
             replenishing={replenishing}
+            replenishCooldownSec={replenishCooldownSec}
             error={error}
             apiKey={apiKey}
             onApiKeyChange={handleApiKeyChange}

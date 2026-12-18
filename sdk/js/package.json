@@ -1,0 +1,59 @@
+{
+  "name": "ipcraze",
+  "version": "1.1.0",
+  "description": "Zero-dependency TypeScript/JavaScript SDK and CLI for IPcraze rotating proxy pools, HTTPS relays, sticky sessions, and revocable API keys.",
+  "keywords": [
+    "ipcraze",
+    "proxy",
+    "rotating-proxy",
+    "proxy-pool",
+    "proxy-relay",
+    "socks5",
+    "http-proxy",
+    "scraping",
+    "sdk",
+    "typescript"
+  ],
+  "homepage": "https://ipcraze.pages.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mikaelkraft/ipcraze.git",
+    "directory": "sdk/js"
+  },
+  "bugs": {
+    "url": "https://github.com/mikaelkraft/ipcraze/issues"
+  },
+  "author": {
+    "name": "Mikael Kraft",
+    "url": "https://x.com/mikaelkraft"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "sideEffects": false,
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/esm/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js"
+    }
+  },
+  "bin": {
+    "ipcraze": "./dist/esm/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ./scripts/build.mjs",
+    "test": "node --test ./tests/sdk.test.mjs",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "dependencies": {}
+}

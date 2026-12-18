@@ -1,10 +1,11 @@
 # IPcraze
 
+[![npm version](https://img.shields.io/npm/v/ipcraze.svg)](https://www.npmjs.com/package/ipcraze)
 [![PyPI version](https://img.shields.io/pypi/v/ipcraze.svg)](https://pypi.org/project/ipcraze/)
 [![Python versions](https://img.shields.io/pypi/pyversions/ipcraze.svg)](https://pypi.org/project/ipcraze/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-orange.svg)](https://github.com/mikaelkraft/ipcraze/blob/main/LICENSE)
 
-Self-hosted, high-concurrency rotating proxy pool microservice and web control plane by **[Mikael Kraft](https://x.com/mikaelkraft)** (`github.com/mikaelkraft/ipcraze` · [Live Control Plane](https://ipcraze.pages.dev) · [API Docs](https://ipcraze.pages.dev/docs) · [PyPI](https://pypi.org/project/ipcraze/)).
+Self-hosted, high-concurrency rotating proxy pool microservice and web control plane by **[Mikael Kraft](https://x.com/mikaelkraft)** (`github.com/mikaelkraft/ipcraze` · [Live Control Plane](https://ipcraze.pages.dev) · [API Docs](https://ipcraze.pages.dev/docs) · [npm](https://www.npmjs.com/package/ipcraze) · [PyPI](https://pypi.org/project/ipcraze/)).
 
 IPcraze aggregates public or private upstream proxies (`http`, `https`, `socks4`, `socks5`), validates connectivity, exit IP, and anonymity concurrently against an echo endpoint, serves latency-weighted leases and single-call failovers, exposes a drop-in HTTP/HTTPS `CONNECT` forward proxy port (`:8080`), persists state across restarts, and ships with a Next.js management dashboard.
 
@@ -23,6 +24,42 @@ IPcraze aggregates public or private upstream proxies (`http`, `https`, `socks4`
   - **Per-Tenant Rate Limiting**: Bounded LRU sliding-window RPM limits returning `HTTP 429` + `Retry-After`.
 - **Proxy Routing & Observability**
   - Sticky exit sessions (`session_id` / `session-<id>:<key>`), 3s cooldown fairness, `user:pass@host:port` credential masking, anonymity classification (`elite`, `anonymous`, `transparent`), country tags, Prometheus `/metrics` (`ipcraze_*`), and Telegram/Discord low-pool alerts.
+
+---
+
+## Install the JS / TypeScript SDK (`npm install ipcraze`)
+
+Zero-dependency TypeScript/JavaScript client SDK and CLI (`sdk/js/`, dual ESM + CommonJS + `.d.ts` types) for Node.js 18+, Next.js, Cloudflare Workers, Bun, and Deno:
+
+```bash
+# Install the SDK
+npm install ipcraze
+
+# Or run the CLI directly via npx
+npx ipcraze health
+npx ipcraze relay https://httpbin.org/ip --retry-on 403,429,503 --raw
+```
+
+```ts
+import { createIPcrazeClient } from "ipcraze";
+
+// Auto-reads IPCRAZE_API_BASE & IPCRAZE_API_KEY from process.env
+const ipcraze = createIPcrazeClient();
+
+const { data, relay } = await ipcraze.relayJson<{ origin: string }>(
+  "https://httpbin.org/ip",
+  { retry_on_status: [403, 429, 502, 503], country: "US" }
+);
+console.log(data.origin, relay.proxy_url);
+
+// Sticky exit-IP sessions
+const session = ipcraze.withStickySession("worker-42");
+await session.relayJson("https://httpbin.org/headers");
+
+// Lease & evict directly
+const leased = await ipcraze.lease({ prefer_https: true });
+await ipcraze.evict(leased.proxy_id, "target_waf_403");
+```
 
 ---
 

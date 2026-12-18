@@ -24,7 +24,7 @@ interface ApiDocsViewProps {
   onNavigateToTenants: () => void;
 }
 
-type SdkTab = 'typescript' | 'python' | 'httpx' | 'curl';
+type SdkTab = 'npm' | 'typescript' | 'python' | 'httpx' | 'curl';
 
 export default function ApiDocsView({
   apiBaseUrl,
@@ -32,7 +32,7 @@ export default function ApiDocsView({
   snapshot,
   onNavigateToTenants,
 }: ApiDocsViewProps) {
-  const [sdkTab, setSdkTab] = useState<SdkTab>('typescript');
+  const [sdkTab, setSdkTab] = useState<SdkTab>('npm');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showBackendOverride, setShowBackendOverride] = useState(false);
   const [customUrl, setCustomUrl] = useState(apiBaseUrl);
@@ -68,6 +68,10 @@ Environment variables (server-side only, never hardcode keys or expose to browse
 - IPCRAZE_API_BASE="${fullApiBase}"
 - IPCRAZE_API_KEY="<scoped bearer key>"
 
+Recommended JS/TS Client SDK (zero-dependency, dual ESM/CJS, auto-reads env vars & handles 429/503 backoff):
+- Install: npm install ipcraze
+- Usage: const ipcraze = createIPcrazeClient(); const { data, relay } = await ipcraze.relayJson(url, { retry_on_status: [403, 429, 502, 503] });
+
 REST API Contract (send header "Authorization: Bearer $IPCRAZE_API_KEY"):
 1. POST $IPCRAZE_API_BASE/relay
    - Purpose: Single-call rotating failover HTTP/HTTPS fetch (auto-decodes chunked & gzip/deflate/br bodies, prioritizes socks5/https proxies for https:// targets, auto-retries and quarantines dead proxies).
@@ -99,7 +103,35 @@ Error Handling Rules:
   );
 
   const sdkSnippets: Record<SdkTab, string> = {
-    typescript: `// Server-side IPcraze client (Next.js App Router / Node.js 18+)
+    npm: `// Install the zero-dependency SDK & CLI:
+// npm install ipcraze
+import { createIPcrazeClient } from "ipcraze";
+
+// Automatically reads IPCRAZE_API_BASE and IPCRAZE_API_KEY from process.env
+const ipcraze = createIPcrazeClient({
+  apiBase: process.env.IPCRAZE_API_BASE || "${fullApiBase}",
+  apiKey: process.env.IPCRAZE_API_KEY,
+});
+
+// 1. Single-call rotating HTTPS JSON relay (auto-decodes chunked/gzip + 429/503 backoff)
+const { data, relay } = await ipcraze.relayJson<{ ip: string }>(
+  "https://api.ipify.org?format=json",
+  {
+    max_attempts: 3,
+    retry_on_status: [403, 429, 502, 503],
+    country: "US",
+  }
+);
+console.log("Exit IP:", data.ip, "via", relay.proxy_url);
+
+// 2. Sticky exit-IP session across multiple requests
+const session = ipcraze.withStickySession("worker-job-1");
+const page = await session.relayText("https://httpbin.org/headers");
+
+// 3. Lease a raw proxy URL & evict it if blocked
+const leased = await ipcraze.lease({ prefer_https: true, country: "DE" });
+// await ipcraze.evict(leased.proxy_id, "target_waf_403");`,
+    typescript: `// Raw fetch() client (no dependencies required)
 const IPCRAZE_API_BASE = (process.env.IPCRAZE_API_BASE || "${fullApiBase}").replace(/\\/+$/, "");
 const IPCRAZE_API_KEY = process.env.IPCRAZE_API_KEY!;
 
@@ -511,7 +543,8 @@ Authorization: Bearer $IPCRAZE_API_KEY`,
             <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100/90 dark:bg-slate-900/80 p-1">
               {(
                 [
-                  { id: 'typescript', label: 'TypeScript / Next.js' },
+                  { id: 'npm', label: 'npm SDK (ipcraze)' },
+                  { id: 'typescript', label: 'Raw fetch (TS)' },
                   { id: 'python', label: 'Python (requests)' },
                   { id: 'httpx', label: 'Python (async httpx)' },
                   { id: 'curl', label: 'cURL' },

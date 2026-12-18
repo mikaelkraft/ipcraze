@@ -1,0 +1,32 @@
+export {
+  DEFAULT_API_BASE,
+  IPcrazeClient,
+  createIPcrazeClient,
+  normalizeApiBase,
+  type StickySessionHandle,
+} from './client.js';
+export { IPcrazeError, type IPcrazeErrorOptions } from './errors.js';
+export type {
+  AnonymityLevel,
+  ApiKeyCreateResponse,
+  ApiKeyListResponse,
+  ApiKeyRecord,
+  EvictResponse,
+  HealthResponse,
+  HttpMethod,
+  IPcrazeClientOptions,
+  LeaseOptions,
+  LeaseResponse,
+  PoolMetrics,
+  PoolSnapshot,
+  PoolViewerContext,
+  ProbeResponse,
+  ProxyProtocol,
+  ProxyRecord,
+  RelayJsonResult,
+  RelayOptions,
+  RelayRequest,
+  RelayResponse,
+  RelayTextResult,
+  ReplenishResponse,
+} from './types.js';

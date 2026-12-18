@@ -29,15 +29,19 @@ IPcraze aggregates public or private upstream proxies (`http`, `https`, `socks4`
 
 ## Install the JS / TypeScript SDK (`npm install ipcraze`)
 
-Zero-dependency TypeScript/JavaScript client SDK and CLI (`sdk/js/`, dual ESM + CommonJS + `.d.ts` types) for Node.js 18+, Next.js, Cloudflare Workers, Bun, and Deno:
+**IPcraze** is published on [npm](https://www.npmjs.com/package/ipcraze) as a zero-dependency TypeScript/JavaScript client SDK and CLI (`sdk/js/`, dual ESM + CommonJS + `.d.ts` types) for Node.js 18+, Next.js, Cloudflare Workers, Bun, and Deno:
 
 ```bash
-# Install the SDK
+# Install from npm
 npm install ipcraze
+# pnpm add ipcraze
+# yarn add ipcraze
 
-# Or run the CLI directly via npx
+# Or run CLI commands directly via npx (no install required)
 npx ipcraze health
+npx ipcraze pool
 npx ipcraze relay https://httpbin.org/ip --retry-on 403,429,503 --raw
+npx ipcraze lease --protocol socks5,https --https --country US
 ```
 
 ```ts
@@ -46,19 +50,24 @@ import { createIPcrazeClient } from "ipcraze";
 // Auto-reads IPCRAZE_API_BASE & IPCRAZE_API_KEY from process.env
 const ipcraze = createIPcrazeClient();
 
+// 1. Single-call rotating HTTPS JSON relay (auto-decodes chunked/gzip + 429/503 backoff)
 const { data, relay } = await ipcraze.relayJson<{ origin: string }>(
   "https://httpbin.org/ip",
   { retry_on_status: [403, 429, 502, 503], country: "US" }
 );
 console.log(data.origin, relay.proxy_url);
 
-// Sticky exit-IP sessions
+// 2. Sticky exit-IP sessions
 const session = ipcraze.withStickySession("worker-42");
 await session.relayJson("https://httpbin.org/headers");
 
-// Lease & evict directly
+// 3. Lease & evict directly
 const leased = await ipcraze.lease({ prefer_https: true });
 await ipcraze.evict(leased.proxy_id, "target_waf_403");
+
+// 4. Manage revocable app keys
+const created = await ipcraze.keys.create("Worker Service");
+await ipcraze.keys.revoke(created.key.id);
 ```
 
 ---
@@ -209,10 +218,14 @@ cd ipcraze
 ├── lib/                     # Node.js ProxyPoolEngine & shared TypeScript types
 ├── public/                  # Downloadable brand assets (ipcraze-logo*.svg/.png, favicon.ico, og-image.png)
 ├── proxy_service/
-│   ├── pyproject.toml       # Standalone FastAPI package definition (`ipcraze`)
+│   ├── pyproject.toml       # Standalone FastAPI package definition (`ipcraze` on PyPI)
 │   ├── ipcraze/             # Python FastAPI app, pool engine, gateway, SQLite store, alerts
 │   ├── tests/               # pytest async unit tests
 │   └── Dockerfile           # Single-worker container exposing :8000 (API) and :8080 (Proxy)
+├── sdk/js/
+│   ├── package.json         # Zero-dependency TypeScript/JS SDK & CLI (`ipcraze` on npm)
+│   ├── src/                 # Dual ESM/CJS client, typed errors, and `npx ipcraze` CLI
+│   └── tests/               # Node built-in test runner suite
 ├── .env.example             # Root Next.js environment template
 └── proxy_service/.env.example
 ```
@@ -271,6 +284,9 @@ Open `http://localhost:3000`. By default the UI talks to its built-in `/api/v1/*
 npm run lint
 npm run build
 
+# JS / TypeScript SDK build & test suite
+(cd sdk/js && npm run build && npm test)
+
 # Backend async test suite
 pytest -v
 ```
@@ -285,6 +301,15 @@ docker run -d \
   -v ipcraze_data:/app/data \
   --env-file ./proxy_service/.env \
   ipcraze-fastapi
+```
+
+### Publish a New Release to npm
+
+```bash
+cd sdk/js
+# Bump version in package.json, then build, test, and publish:
+npm run build && npm test
+npm publish --access public
 ```
 
 ### Publish a New Release to PyPI
@@ -306,7 +331,8 @@ uv publish --token "$PYPI_API_TOKEN" dist/*
 ## Frameworks & Tech Stack
 
 - **Frontend**: Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS v4, Phosphor Icons (`@phosphor-icons/react`), ESLint 9.
-- **Backend (`proxy_service/`)**: Python 3.14 (compatible with 3.10+), FastAPI, Uvicorn, Pydantic v2 & Pydantic Settings, `aiohttp`, `aiohttp-socks`, `asyncio`, SQLite (stdlib `sqlite3` WAL mode), `pytest` + `pytest-asyncio` + `httpx`.
+- **JS / TypeScript SDK (`sdk/js/`)**: Published on [npm (`ipcraze`)](https://www.npmjs.com/package/ipcraze) — zero runtime dependencies, dual ESM + CommonJS + `.d.ts` declarations, native `fetch`, and built-in CLI (`npx ipcraze`).
+- **Backend (`proxy_service/`)**: Published on [PyPI (`ipcraze`)](https://pypi.org/project/ipcraze/) — Python 3.14 (compatible with 3.10+), FastAPI, Uvicorn, Pydantic v2 & Pydantic Settings, `aiohttp`, `aiohttp-socks`, `asyncio`, SQLite (stdlib `sqlite3` WAL mode), `pytest` + `pytest-asyncio` + `httpx`.
 - **Built-in Node.js Runtime (`lib/proxy-pool-engine.ts`)**: Native `node:net`, `node:tls`, `node:zlib`, `node:dns/promises`, `node:crypto`, `node:fs`, and Neon PostgreSQL (`@neondatabase/serverless`).
 
 ---

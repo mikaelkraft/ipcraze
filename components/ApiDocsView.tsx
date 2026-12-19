@@ -58,15 +58,20 @@ export default function ApiDocsView({
   };
 
   const envBlock = `# Server-side environment variables (never expose IPCRAZE_API_KEY in browser code)
+# Accepts both ipa_... (Admin App Keys) and ipc_... (Tenant Keys)
 IPCRAZE_API_BASE="${fullApiBase}"
-IPCRAZE_API_KEY="ipc_your_issued_scoped_key"`;
+IPCRAZE_API_KEY="ipa_or_ipc_your_issued_api_key"`;
 
   const aiAgentPrompt = useMemo(
     () => `Integrate IPcraze rotating proxy API into this repository's server-side networking layer.
 
 Environment variables (server-side only, never hardcode keys or expose to browser):
 - IPCRAZE_API_BASE="${fullApiBase}"
-- IPCRAZE_API_KEY="<scoped bearer key>"
+- IPCRAZE_API_KEY="<ipa_... Admin App Key OR ipc_... Tenant Key>"
+
+API Key Formats (do NOT reject ipa_... keys — both prefixes are valid Bearer tokens):
+- ipa_... : Revocable Admin App Key (unlimited; works on /relay, /proxies/lease, /proxies/evict, /proxies/probe, /pool, /pool/replenish; returns 403 on master-admin routes like /tenants, /keys create/revoke, /workspace/*)
+- ipc_... : Revocable Tenant Key (max 5 per user; works on /relay, /proxies/lease, /proxies/evict, /pool)
 
 Recommended JS/TS Client SDK (zero-dependency, dual ESM/CJS, auto-reads env vars & handles 429/503 backoff):
 - Install: npm install ipcraze
@@ -395,8 +400,8 @@ Authorization: Bearer $IPCRAZE_API_KEY`,
   "label": "Production API Worker"
 }`,
       response: `{
-  "key": { "id": "key_a1b2c3d4e5f6", "label": "Production API Worker", "key_prefix": "ipc_9f4a21c8", "status": "active" },
-  "api_key": "ipc_...(shown_once)...",
+  "key": { "id": "key_a1b2c3d4e5f6", "label": "Production API Worker", "key_prefix": "ipa_9f4a21c8", "status": "active" },
+  "api_key": "ipa_...(shown_once)...",
   "active_count": 2,
   "max_active_keys": 5
 }`,

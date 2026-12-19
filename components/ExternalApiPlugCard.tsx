@@ -124,7 +124,7 @@ print("Leased:", lease.get("proxy_url"))`;
 
     return `# Export your issued key in your shell (never commit keys to source control)
 export IPCRAZE_API_BASE="${fullApiBase}"
-export IPCRAZE_API_KEY="ipc_your_issued_api_key"
+export IPCRAZE_API_KEY="ipa_or_ipc_your_issued_api_key"
 
 # Verify authentication & pool status
 curl -H "Authorization: Bearer $IPCRAZE_API_KEY" "$IPCRAZE_API_BASE/pool"

@@ -141,8 +141,9 @@ Any external backend, worker, or scraper can plug into a hosted IPcraze instance
 
 ```dotenv
 # Point to your Render / Next.js backend (/api/v1) or standalone FastAPI backend (/v1)
+# Accepts both ipa_... (Admin App Keys) and ipc_... (Tenant Keys)
 IPCRAZE_API_BASE="https://<your-ipcraze-backend>.onrender.com/api/v1"
-IPCRAZE_API_KEY="ipc_your_issued_scoped_key"
+IPCRAZE_API_KEY="ipa_or_ipc_your_issued_api_key"
 ```
 
 ### Core Endpoints (`Authorization: Bearer $IPCRAZE_API_KEY`)

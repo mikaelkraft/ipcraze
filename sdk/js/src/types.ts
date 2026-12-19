@@ -13,7 +13,7 @@ export interface IPcrazeClientOptions {
    */
   apiBase?: string;
   /**
-   * Bearer API key (`ipt_...`, `ipa_...`, or admin token).
+   * Bearer API key (`ipa_...` Admin App Key, `ipc_...` Tenant Key, or master admin key).
    * Defaults to `process.env.IPCRAZE_API_KEY`.
    */
   apiKey?: string;

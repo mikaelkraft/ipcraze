@@ -198,8 +198,8 @@ export default function ApiKeysManagerCard({
           </div>
           <p className="text-xs text-slate-700 dark:text-slate-300">
             {isUnlimited
-              ? 'Admin accounts can create unlimited labeled app keys and revoke any individual key instantly without touching your master login or other apps.'
-              : 'Create up to 5 separate labeled keys under your account (one per app or platform) and revoke any individual key anytime without affecting the others.'}
+              ? 'Admin accounts can create unlimited labeled app keys (ipa_...) for external apps and revoke any key individually. Use ipa_... keys on /relay, /proxies/lease, /proxies/evict, /proxies/probe, and /pool. Master admin management routes (/tenants, /keys create/revoke, /workspace/*) require PROXY_POOL_API_KEY / ADMIN_LOGIN.'
+              : 'Create up to 5 separate labeled keys (ipc_...) under your account (one per app or platform) and revoke any individual key anytime without affecting the others.'}
           </p>
         </div>
 
@@ -253,6 +253,9 @@ export default function ApiKeysManagerCard({
             <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">
               New key created for &ldquo;{newlyCreated.label}&rdquo; — copy it now (shown once)
             </span>
+            <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
+              Valid for <span className="font-mono">/relay</span>, <span className="font-mono">/proxies/lease</span>, <span className="font-mono">/proxies/evict</span>, and <span className="font-mono">/pool</span> (both <span className="font-mono">ipa_...</span> Admin App Keys and <span className="font-mono">ipc_...</span> Tenant Keys are accepted).
+            </p>
             <button
               type="button"
               onClick={() => setNewlyCreated(null)}

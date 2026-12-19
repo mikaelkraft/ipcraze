@@ -220,6 +220,10 @@ class EvictResponse(BaseModel):
     quarantined_until: datetime | None = None
     replenish_triggered: bool
     remaining_healthy: int
+    deferred: bool | None = None
+    reports_count: int | None = None
+    reports_required: int | None = None
+    note: str | None = None
 
 
 class ProbeRequest(BaseModel):

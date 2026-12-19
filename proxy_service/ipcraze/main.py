@@ -470,14 +470,21 @@ async def lease_proxy(
 @app.post("/v1/proxies/evict", response_model=EvictResponse)
 async def evict_proxy(
     payload: EvictRequest,
-    _principal: AuthPrincipal = Depends(require_auth),
+    principal: AuthPrincipal = Depends(require_auth),
 ) -> EvictResponse:
     if payload.proxy_id.startswith("redacted:"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Valid unredacted proxy_id is required",
         )
-    return pool_manager.evict_proxy(payload.proxy_id, payload.reason)
+    is_master_admin = principal.role == "admin" and principal.is_master_admin
+    reporter_key = principal.tenant_id or principal.key_id or principal.name or "anonymous"
+    return pool_manager.report_proxy_eviction(
+        payload.proxy_id,
+        payload.reason,
+        reporter_key=reporter_key,
+        force=is_master_admin,
+    )
 
 
 @app.post("/v1/proxies/probe", response_model=ProbeResponse)

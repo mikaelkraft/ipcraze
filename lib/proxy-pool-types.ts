@@ -355,6 +355,10 @@ export interface EvictResponse {
   quarantined_until: string | null;
   replenish_triggered: boolean;
   remaining_healthy: number;
+  deferred?: boolean;
+  reports_count?: number;
+  reports_required?: number;
+  note?: string;
 }
 
 export interface ProbeResponse {

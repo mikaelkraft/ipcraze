@@ -66,10 +66,28 @@ export const DEFAULT_PROXY_SOURCES: string[] = [
   'https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&timeout=5000&country=all&ssl=all&anonymity=all',
   'https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks5&timeout=5000&country=all',
   'https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks4&timeout=5000&country=all',
+  'https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt',
+  'https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks5.txt',
+  'https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks4.txt',
+  'https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt',
+  'https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt',
+  'https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks4.txt',
+  'https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt',
+  'https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks5/data.txt',
+  'https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks4/data.txt',
+  'https://raw.githubusercontent.com/mmpx12/proxy-list/master/https.txt',
+  'https://raw.githubusercontent.com/mmpx12/proxy-list/master/socks5.txt',
+  'https://raw.githubusercontent.com/clarketm/proxy-list/master/proxy-list-raw.txt',
   'https://free-proxy-list.net/',
   'https://www.sslproxies.org/',
   'https://www.socks-proxy.net/',
 ];
+
+export const EVICT_QUORUM_REQUIRED = 3;
+export const EVICT_REPORT_WINDOW_MS = 30 * 60 * 1000; // 30 minutes
+export const CALLER_AVOID_TTL_MS = 15 * 60 * 1000; // 15 minutes
+export const EVICT_REPORTS_PER_MIN_LIMIT = 15;
+export const RELAY_FAILURE_THRESHOLD = 2;
 
 const MAX_QUARANTINE_ENTRIES = 2000;
 const MAX_AUDIT_EVENTS = 250;
@@ -1309,6 +1327,9 @@ class ProxyPoolEngine {
   private reinstatementGrants = new Map<string, ReinstatementGrant>();
   private pendingEmails: PendingEmailItem[] = [];
   private replenishCooldowns = new Map<string, number>();
+  private evictionReports = new Map<string, Map<string, number>>();
+  private callerAvoidedProxies = new Map<string, Map<string, number>>();
+  private relayFailureStreaks = new Map<string, number>();
 
   private totalLeases = 0;
   private totalEvictions = 0;
@@ -4778,13 +4799,19 @@ class ProxyPoolEngine {
     }
 
     if (!chosen) {
-      const allEligible = Array.from(this.proxies.values()).filter((p) => {
+      const avoidMap = tenantId ? this.getActiveCallerAvoidMap(tenantId) : null;
+      const baseEligible = Array.from(this.proxies.values()).filter((p) => {
         if (protocols && protocols.length > 0 && !protocols.includes(p.protocol)) return false;
         if (excludeIds && excludeIds.has(p.id)) return false;
         if (anonymity && p.anonymity !== anonymity) return false;
         if (cleanCountry && p.country !== cleanCountry) return false;
         return true;
       });
+      const nonAvoided =
+        avoidMap && avoidMap.size > 0
+          ? baseEligible.filter((p) => !avoidMap.has(p.id))
+          : baseEligible;
+      const allEligible = nonAvoided.length > 0 ? nonAvoided : baseEligible;
 
       if (allEligible.length === 0) {
         this.triggerBackgroundReplenish();
@@ -4873,9 +4900,140 @@ class ProxyPoolEngine {
     };
   }
 
+  private getActiveCallerAvoidMap(callerKey: string, nowMs = Date.now()): Map<string, number> | null {
+    const map = this.callerAvoidedProxies.get(callerKey);
+    if (!map) return null;
+    for (const [proxyId, expiresAt] of map.entries()) {
+      if (expiresAt <= nowMs) {
+        map.delete(proxyId);
+      }
+    }
+    if (map.size === 0) {
+      this.callerAvoidedProxies.delete(callerKey);
+      return null;
+    }
+    return map;
+  }
+
+  private markCallerAvoidedProxy(callerKey: string, proxyId: string, nowMs = Date.now()): void {
+    let map = this.callerAvoidedProxies.get(callerKey);
+    if (!map) {
+      map = new Map<string, number>();
+      this.callerAvoidedProxies.set(callerKey, map);
+    }
+    map.set(proxyId, nowMs + CALLER_AVOID_TTL_MS);
+    while (map.size > 500) {
+      const oldest = map.keys().next().value;
+      if (!oldest) break;
+      map.delete(oldest);
+    }
+    while (this.callerAvoidedProxies.size > 2000) {
+      const oldestCaller = this.callerAvoidedProxies.keys().next().value;
+      if (!oldestCaller) break;
+      this.callerAvoidedProxies.delete(oldestCaller);
+    }
+  }
+
+  checkEvictReportRateLimit(callerKey: string): { allowed: boolean; retryAfterSec: number } {
+    return this.rateLimiter.check(`evict_report:${callerKey}`, EVICT_REPORTS_PER_MIN_LIMIT);
+  }
+
+  /**
+   * Anti-burn eviction:
+   * - Internal health sweeps, manual probes, and master admin calls (`force: true`) evict immediately.
+   * - External app/tenant reports place the proxy on THAT caller's temporary avoid list (15m)
+   *   and only globally evict when EVICT_QUORUM_REQUIRED (3) DISTINCT callers report the same proxy
+   *   failing within EVICT_REPORT_WINDOW_MS (30m).
+   */
+  reportProxyEviction(
+    proxyId: string,
+    reason = 'client_reported_failure',
+    options?: {
+      reporterKey?: string;
+      force?: boolean;
+      nowMs?: number;
+    }
+  ): EvictResponse {
+    const force = Boolean(options?.force);
+    const nowMs = options?.nowMs ?? Date.now();
+    const reporterKey = (options?.reporterKey || 'anonymous').trim() || 'anonymous';
+
+    if (force) {
+      return this.evictProxy(proxyId, reason);
+    }
+
+    // Always let the reporting app avoid this proxy immediately without harming other apps
+    this.markCallerAvoidedProxy(reporterKey, proxyId, nowMs);
+
+    if (!this.proxies.has(proxyId)) {
+      return {
+        evicted: false,
+        proxy_id: proxyId,
+        quarantined_until: this.quarantine.has(proxyId)
+          ? new Date(this.quarantine.get(proxyId) as number).toISOString()
+          : null,
+        replenish_triggered: false,
+        remaining_healthy: this.proxies.size,
+        deferred: false,
+        reports_count: 0,
+        reports_required: EVICT_QUORUM_REQUIRED,
+        note: 'Proxy is already removed from the active pool.',
+      };
+    }
+
+    let reportMap = this.evictionReports.get(proxyId);
+    if (!reportMap) {
+      reportMap = new Map<string, number>();
+      this.evictionReports.set(proxyId, reportMap);
+    }
+    for (const [key, ts] of reportMap.entries()) {
+      if (nowMs - ts >= EVICT_REPORT_WINDOW_MS) {
+        reportMap.delete(key);
+      }
+    }
+    reportMap.set(reporterKey, nowMs);
+    while (this.evictionReports.size > 2000) {
+      const oldestProxy = this.evictionReports.keys().next().value;
+      if (!oldestProxy) break;
+      this.evictionReports.delete(oldestProxy);
+    }
+
+    const reportCount = reportMap.size;
+    if (reportCount >= EVICT_QUORUM_REQUIRED) {
+      this.evictionReports.delete(proxyId);
+      const evicted = this.evictProxy(proxyId, `quorum(${reportCount}):${reason}`);
+      return {
+        ...evicted,
+        deferred: false,
+        reports_count: reportCount,
+        reports_required: EVICT_QUORUM_REQUIRED,
+        note: `Evicted globally after ${reportCount} distinct callers reported failures.`,
+      };
+    }
+
+    this.recordEvent(
+      'evict',
+      `Deferred eviction for ${proxyId} (${reportCount}/${EVICT_QUORUM_REQUIRED} reporters)`,
+      reason
+    );
+    return {
+      evicted: false,
+      proxy_id: proxyId,
+      quarantined_until: null,
+      replenish_triggered: this.proxies.size < this.minPoolSize ? this.triggerBackgroundReplenish() : false,
+      remaining_healthy: this.proxies.size,
+      deferred: true,
+      reports_count: reportCount,
+      reports_required: EVICT_QUORUM_REQUIRED,
+      note: `Avoided for your app for 15m; global eviction requires ${EVICT_QUORUM_REQUIRED} distinct callers (${reportCount}/${EVICT_QUORUM_REQUIRED}).`,
+    };
+  }
+
   evictProxy(proxyId: string, reason = 'client_reported_failure'): EvictResponse {
     const existed = this.proxies.delete(proxyId);
     this.proxyAuth.delete(proxyId);
+    this.evictionReports.delete(proxyId);
+    this.relayFailureStreaks.delete(proxyId);
     for (const [sid, binding] of this.stickySessions.entries()) {
       if (binding.proxyId === proxyId) {
         this.stickySessions.delete(sid);
@@ -5161,6 +5319,7 @@ class ProxyPoolEngine {
           continue;
         }
 
+        this.relayFailureStreaks.delete(lease.proxy_id);
         this.successfulRelays += 1;
         if (tenantId) {
           const tenant = this.tenantsById.get(tenantId);
@@ -5177,9 +5336,31 @@ class ProxyPoolEngine {
         return buildRelayResponse(res, lease.proxy_id, attempt);
       } catch (err) {
         lastError = err instanceof Error ? err.message : 'Relay failure';
+        const rec = this.proxies.get(lease.proxy_id);
         if (isHttpsTarget && lease.protocol === 'http') {
-          const rec = this.proxies.get(lease.proxy_id);
-          if (rec) rec.supports_https = false;
+          if (rec) {
+            rec.supports_https = false;
+            if (rec.success_count > 0) {
+              // Keep healthy HTTP proxies in the pool for HTTP targets instead of evicting globally
+              this.recordEvent(
+                'relay',
+                `Skipped HTTP proxy ${lease.proxy_id} for HTTPS target`,
+                lastError.slice(0, 60)
+              );
+              continue;
+            }
+          }
+        }
+        const streak = (this.relayFailureStreaks.get(lease.proxy_id) ?? 0) + 1;
+        this.relayFailureStreaks.set(lease.proxy_id, streak);
+        const isProvenHealthy = Boolean(rec && rec.success_count >= 2);
+        if (isProvenHealthy && streak < RELAY_FAILURE_THRESHOLD) {
+          this.recordEvent(
+            'relay',
+            `Transient failure on healthy proxy ${lease.proxy_id} (${streak}/${RELAY_FAILURE_THRESHOLD})`,
+            lastError.slice(0, 60)
+          );
+          continue;
         }
         this.evictProxy(lease.proxy_id, `relay_failed:${lastError.slice(0, 60)}`);
         evictedProxies.push(lease.proxy_id);

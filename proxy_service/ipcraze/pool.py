@@ -375,6 +375,8 @@ class ProxyPoolManager:
         self.successful_relays: int = 0
         self.last_replenish_at: datetime | None = None
         self._replenish_cooldowns: dict[str, float] = {}
+        self._eviction_reports: dict[str, dict[str, float]] = {}
+        self._caller_avoided_proxies: dict[str, dict[str, float]] = {}
         self._host_public_ip: str | None = None
         self._last_alert_ts: float = 0.0
         self.gateway_active_connections_fn: Any = lambda: 0
@@ -2528,9 +2530,82 @@ class ProxyPoolManager:
             remaining_healthy=len(self._proxies),
         )
 
+    EVICT_QUORUM_REQUIRED = 3
+    EVICT_REPORT_WINDOW_SEC = 30 * 60
+    CALLER_AVOID_TTL_SEC = 15 * 60
+
+    def report_proxy_eviction(
+        self,
+        proxy_id: str,
+        reason: str = "client_reported_failure",
+        reporter_key: str = "anonymous",
+        force: bool = False,
+    ) -> EvictResponse:
+        if force:
+            return self.evict_proxy(proxy_id, reason)
+
+        now_ts = time.time()
+        clean_reporter = (reporter_key or "anonymous").strip() or "anonymous"
+        avoid_map = self._caller_avoided_proxies.setdefault(clean_reporter, {})
+        avoid_map[proxy_id] = now_ts + self.CALLER_AVOID_TTL_SEC
+
+        if proxy_id not in self._proxies:
+            return EvictResponse(
+                evicted=False,
+                proxy_id=proxy_id,
+                quarantined_until=None,
+                replenish_triggered=False,
+                remaining_healthy=len(self._proxies),
+                deferred=False,
+                reports_count=0,
+                reports_required=self.EVICT_QUORUM_REQUIRED,
+                note="Proxy is already removed from the active pool.",
+            )
+
+        report_map = self._eviction_reports.setdefault(proxy_id, {})
+        for key in list(report_map.keys()):
+            if now_ts - report_map[key] >= self.EVICT_REPORT_WINDOW_SEC:
+                report_map.pop(key, None)
+        report_map[clean_reporter] = now_ts
+
+        report_count = len(report_map)
+        if report_count >= self.EVICT_QUORUM_REQUIRED:
+            self._eviction_reports.pop(proxy_id, None)
+            res = self.evict_proxy(proxy_id, f"quorum({report_count}):{reason}")
+            return res.model_copy(
+                update={
+                    "deferred": False,
+                    "reports_count": report_count,
+                    "reports_required": self.EVICT_QUORUM_REQUIRED,
+                    "note": f"Evicted globally after {report_count} distinct callers reported failures.",
+                }
+            )
+
+        self._record_event(
+            "evict",
+            f"Deferred eviction for {proxy_id} ({report_count}/{self.EVICT_QUORUM_REQUIRED} reporters)",
+            reason,
+        )
+        return EvictResponse(
+            evicted=False,
+            proxy_id=proxy_id,
+            quarantined_until=None,
+            replenish_triggered=(
+                self.trigger_background_replenish()
+                if len(self._proxies) < self.min_pool_size
+                else False
+            ),
+            remaining_healthy=len(self._proxies),
+            deferred=True,
+            reports_count=report_count,
+            reports_required=self.EVICT_QUORUM_REQUIRED,
+            note=f"Avoided for your app for 15m; global eviction requires {self.EVICT_QUORUM_REQUIRED} distinct callers ({report_count}/{self.EVICT_QUORUM_REQUIRED}).",
+        )
+
     def evict_proxy(self, proxy_id: str, reason: str = "client_reported_failure") -> EvictResponse:
         removed = self._proxies.pop(proxy_id, None)
         self._proxy_auth.pop(proxy_id, None)
+        self._eviction_reports.pop(proxy_id, None)
         # Drop any sticky sessions bound to the evicted proxy
         for sid in [k for k, v in self._sticky_sessions.items() if v.proxy_id == proxy_id]:
             self._sticky_sessions.pop(sid, None)

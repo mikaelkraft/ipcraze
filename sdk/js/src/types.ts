@@ -7,9 +7,9 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 
 export interface IPcrazeClientOptions {
   /**
    * Base URL for the IPcraze API.
-   * Accepts an origin (e.g. "https://ipcraze.onrender.com") or an API base
-   * (e.g. "https://ipcraze.onrender.com/api/v1" or "http://localhost:8000/v1").
-   * Defaults to `process.env.IPCRAZE_API_BASE` or "https://ipcraze.onrender.com/api/v1".
+   * Accepts an origin (e.g. "https://ipcraze.mynorra.xyz") or an API base
+   * (e.g. "https://ipcraze.mynorra.xyz/api/v1" or "http://localhost:8000/v1").
+   * Defaults to `process.env.IPCRAZE_API_BASE` or "https://ipcraze.mynorra.xyz/api/v1".
    */
   apiBase?: string;
   /**

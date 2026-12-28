@@ -38,7 +38,7 @@ export default function ExternalApiPlugCard({
     if (typeof window !== 'undefined') {
       return `${window.location.origin}${normalizedBase.startsWith('/') ? '' : '/'}${normalizedBase}`;
     }
-    return `https://ipcraze.onrender.com${normalizedBase.startsWith('/') ? '' : '/'}${normalizedBase}`;
+    return `https://ipcraze.mynorra.xyz${normalizedBase.startsWith('/') ? '' : '/'}${normalizedBase}`;
   }, [normalizedBase]);
 
   const effectiveKey = activeKey.trim();

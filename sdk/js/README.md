@@ -24,7 +24,7 @@ npx ipcraze health
 Set your environment variables (from any hosted or self-hosted IPcraze instance):
 
 ```bash
-export IPCRAZE_API_BASE="https://ipcraze.onrender.com/api/v1"
+export IPCRAZE_API_BASE="https://ipcraze.mynorra.xyz/api/v1"
 export IPCRAZE_API_KEY="ipt_your_api_key_here"
 ```
 

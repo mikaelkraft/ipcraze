@@ -44,7 +44,7 @@ export default function ApiDocsView({
     if (typeof window !== 'undefined') {
       return `${window.location.origin}${normalizedBase.startsWith('/') ? '' : '/'}${normalizedBase}`;
     }
-    return `https://ipcraze.onrender.com${normalizedBase.startsWith('/') ? '' : '/'}${normalizedBase}`;
+    return `https://ipcraze.mynorra.xyz${normalizedBase.startsWith('/') ? '' : '/'}${normalizedBase}`;
   }, [normalizedBase]);
 
   const copyText = async (id: string, text: string) => {

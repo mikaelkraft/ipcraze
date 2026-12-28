@@ -18,7 +18,7 @@ import type {
   ReplenishResponse,
 } from './types.js';
 
-export const DEFAULT_API_BASE = 'https://ipcraze.onrender.com/api/v1';
+export const DEFAULT_API_BASE = 'https://ipcraze.mynorra.xyz/api/v1';
 
 function readEnv(key: string): string | undefined {
   if (typeof process === 'undefined' || !process.env) return undefined;

@@ -815,8 +815,12 @@ class ProxyPoolManager:
     # --- Rate Limiting & Alerts ---
 
     def check_principal_rate_limit(self, principal: AuthPrincipal) -> tuple[bool, int]:
-        if principal.role == "admin":
+        if principal.role == "admin" and principal.is_master_admin:
             return True, 0
+        if principal.role == "admin":
+            app_limit = max(240, self.tenant_rpm_limit * 2)
+            key = f"app_admin:{principal.key_id or principal.name}"
+            return self._rate_limiter.check(key, limit=app_limit, window_sec=60.0)
         key = f"tenant:{principal.tenant_id or principal.name}"
         return self._rate_limiter.check(key, limit=self.tenant_rpm_limit, window_sec=60.0)
 

@@ -37,6 +37,17 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  if (!principal.isMasterAdmin) {
+    const probeKey = principal.tenantId || principal.keyId || principal.name || 'anon';
+    const probeLimit = engine.checkProbeRateLimit(probeKey);
+    if (!probeLimit.allowed) {
+      return NextResponse.json(
+        { detail: `Probe rate limit exceeded; retry in ${probeLimit.retryAfterSec}s` },
+        { status: 429, headers: { 'Retry-After': String(probeLimit.retryAfterSec) } }
+      );
+    }
+  }
+
   const body = (await req.json().catch(() => ({}))) as { proxy_id?: string };
   if (!body.proxy_id || body.proxy_id.startsWith('redacted:')) {
     return NextResponse.json(

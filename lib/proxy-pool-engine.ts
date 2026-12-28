@@ -87,7 +87,11 @@ export const EVICT_QUORUM_REQUIRED = 3;
 export const EVICT_REPORT_WINDOW_MS = 30 * 60 * 1000; // 30 minutes
 export const CALLER_AVOID_TTL_MS = 15 * 60 * 1000; // 15 minutes
 export const EVICT_REPORTS_PER_MIN_LIMIT = 15;
+export const PROBE_PER_MIN_LIMIT = 12;
 export const RELAY_FAILURE_THRESHOLD = 2;
+const MAX_SCRAPE_SOURCE_BYTES = 262144; // 256 KB cap per proxy source list
+const BACKGROUND_REPLENISH_MIN_GAP_MS = 120_000; // 2 min cooldown between auto-replenishes
+const NEON_SYNC_DEBOUNCE_MS = 15_000; // Debounce non-critical Neon JSONB writes to 15s
 
 const MAX_QUARANTINE_ENTRIES = 2000;
 const MAX_AUDIT_EVENTS = 250;
@@ -1240,7 +1244,7 @@ class ProxyPoolEngine {
   private quarantineTtlSec = Number(process.env.QUARANTINE_TTL_SEC || 900);
   private inactiveTtlDays = Number(process.env.INACTIVE_TTL_DAYS || 90);
   private autoEvictInactive = process.env.AUTO_EVICT_INACTIVE !== 'false';
-  private healthSweepIntervalSec = Number(process.env.HEALTH_SWEEP_INTERVAL_SEC || 180);
+  private healthSweepIntervalSec = Number(process.env.HEALTH_SWEEP_INTERVAL_SEC || 600);
   private tenantRpmLimit = Number(process.env.TENANT_RPM_LIMIT || 120);
   private selfServiceRpmLimit = Number(process.env.SELF_SERVICE_RPM_LIMIT || 12);
   private maxTenants = Number(process.env.MAX_TENANTS || 500);
@@ -1339,6 +1343,9 @@ class ProxyPoolEngine {
   private sweepPromise: Promise<{ checked: number; evicted: number; admitted: number }> | null =
     null;
   private lastReplenishAt: string | null = null;
+  private lastBgReplenishTriggerTs = 0;
+  private neonSyncTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastNeonSyncTs = 0;
   private lastAlertTs = 0;
   private hostPublicIp: string | null = null;
   private stateFilePath: string;
@@ -1713,10 +1720,28 @@ class ProxyPoolEngine {
     };
   }
 
-  private persistState() {
+  private persistState(immediate = true) {
     const payload = this.buildPersistedState();
     if (isNeonConfigured()) {
-      void saveStateToNeon(payload);
+      const now = Date.now();
+      if (immediate || now - this.lastNeonSyncTs >= NEON_SYNC_DEBOUNCE_MS) {
+        if (this.neonSyncTimer) {
+          clearTimeout(this.neonSyncTimer);
+          this.neonSyncTimer = null;
+        }
+        this.lastNeonSyncTs = now;
+        void saveStateToNeon(payload);
+      } else if (!this.neonSyncTimer) {
+        const delay = Math.max(500, NEON_SYNC_DEBOUNCE_MS - (now - this.lastNeonSyncTs));
+        this.neonSyncTimer = setTimeout(() => {
+          this.neonSyncTimer = null;
+          this.lastNeonSyncTs = Date.now();
+          void saveStateToNeon(this.buildPersistedState());
+        }, delay);
+        if (typeof this.neonSyncTimer.unref === 'function') {
+          this.neonSyncTimer.unref();
+        }
+      }
     }
     if (!this.stateFilePath) return;
     try {
@@ -1748,6 +1773,7 @@ class ProxyPoolEngine {
       this.events.length = MAX_AUDIT_EVENTS;
     }
     if (
+      kind !== 'relay' &&
       isNeonConfigured() &&
       process.env.NEXT_PHASE !== 'phase-production-build' &&
       process.env.NODE_ENV !== 'test'
@@ -1822,10 +1848,21 @@ class ProxyPoolEngine {
   // --- Rate Limiting & Alerts ---
 
   checkPrincipalRateLimit(principal: AuthPrincipal): { allowed: boolean; retryAfterSec: number } {
-    if (principal.role === 'admin') {
+    if (principal.role === 'admin' && principal.isMasterAdmin === true) {
       return { allowed: true, retryAfterSec: 0 };
     }
+    if (principal.role === 'admin') {
+      const appKeyLimit = Math.max(240, this.tenantRpmLimit * 2);
+      return this.rateLimiter.check(
+        `app_admin:${principal.keyId ?? principal.name}`,
+        appKeyLimit
+      );
+    }
     return this.rateLimiter.check(`tenant:${principal.tenantId ?? principal.name}`, this.tenantRpmLimit);
+  }
+
+  checkProbeRateLimit(callerKey: string): { allowed: boolean; retryAfterSec: number } {
+    return this.rateLimiter.check(`probe:${callerKey}`, PROBE_PER_MIN_LIMIT);
   }
 
   checkSelfServiceRateLimit(
@@ -2649,7 +2686,7 @@ class ProxyPoolEngine {
           return null;
         }
         adminKey.last_used_at = new Date().toISOString();
-        this.persistState();
+        this.persistState(false);
         return {
           role: 'admin',
           tenantId: null,
@@ -2690,7 +2727,7 @@ class ProxyPoolEngine {
     const nowIso = new Date().toISOString();
     matchedKey.last_used_at = nowIso;
     tenant.last_used_at = nowIso;
-    this.persistState();
+    this.persistState(false);
     return { role: 'tenant', tenantId: tenant.id, name: tenant.name, keyId: matchedKey.id };
   }
 
@@ -4466,7 +4503,29 @@ class ProxyPoolEngine {
           continue;
         }
         if (!res.ok) return [];
-        const text = await res.text();
+        const reader = res.body?.getReader();
+        if (!reader) {
+          const text = await res.text();
+          return this.parseCandidates(text.slice(0, MAX_SCRAPE_SOURCE_BYTES), sourceUrl);
+        }
+        const chunks: Uint8Array[] = [];
+        let totalBytes = 0;
+        try {
+          while (totalBytes < MAX_SCRAPE_SOURCE_BYTES) {
+            const { done, value } = await reader.read();
+            if (done || !value) break;
+            const remaining = MAX_SCRAPE_SOURCE_BYTES - totalBytes;
+            chunks.push(value.byteLength > remaining ? value.subarray(0, remaining) : value);
+            totalBytes += Math.min(value.byteLength, remaining);
+            if (totalBytes >= MAX_SCRAPE_SOURCE_BYTES) {
+              await reader.cancel().catch(() => undefined);
+              break;
+            }
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        const text = Buffer.concat(chunks).toString('utf8');
         return this.parseCandidates(text, sourceUrl);
       }
       return [];
@@ -4738,9 +4797,15 @@ class ProxyPoolEngine {
   }
 
   triggerBackgroundReplenish(): boolean {
-    if (this.proxies.size >= this.minPoolSize || this.replenishPromise) {
+    const now = Date.now();
+    if (
+      this.proxies.size >= this.minPoolSize ||
+      this.replenishPromise ||
+      now - this.lastBgReplenishTriggerTs < BACKGROUND_REPLENISH_MIN_GAP_MS
+    ) {
       return false;
     }
+    this.lastBgReplenishTriggerTs = now;
     void this.replenishPool().catch((err) => {
       this.recordEvent(
         'replenish',
@@ -4880,7 +4945,7 @@ class ProxyPoolEngine {
       if (tenant) {
         tenant.lease_count += 1;
         tenant.success_count += 1;
-        this.persistState();
+        this.persistState(false);
       }
     }
 
@@ -5325,7 +5390,7 @@ class ProxyPoolEngine {
           const tenant = this.tenantsById.get(tenantId);
           if (tenant) {
             tenant.success_count += 1;
-            this.persistState();
+            this.persistState(false);
           }
         }
         this.recordEvent(

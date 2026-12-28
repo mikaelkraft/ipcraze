@@ -47,7 +47,7 @@ class Settings(BaseSettings):
 
     # Production hardening: persistence, rate limits, background sweep & sticky sessions
     state_db_path: str = Field(default="data/ipcraze.db")
-    health_sweep_interval_sec: int = Field(default=180, ge=0, le=3600)
+    health_sweep_interval_sec: int = Field(default=600, ge=0, le=3600)
     tenant_rpm_limit: int = Field(default=120, ge=10, le=10000)
     self_service_rpm_limit: int = Field(default=12, ge=3, le=200)
     max_tenants: int = Field(default=500, ge=10, le=50000)

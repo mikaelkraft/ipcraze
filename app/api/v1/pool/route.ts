@@ -16,5 +16,10 @@ export async function GET(req: NextRequest) {
   const token = extractBearer(req);
   const principal = token ? engine.authenticateToken(token, false) : null;
   const role = principal ? principal.role : 'anonymous';
-  return NextResponse.json(engine.getSnapshot(role));
+  return NextResponse.json(engine.getSnapshot(role), {
+    headers:
+      role === 'anonymous'
+        ? { 'Cache-Control': 'public, s-maxage=10, stale-while-revalidate=20' }
+        : { 'Cache-Control': 'no-store' },
+  });
 }

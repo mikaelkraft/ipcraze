@@ -499,7 +499,7 @@ export default function ControlPlaneShell({
       if (document.visibilityState === 'visible') {
         void loadSnapshot(true);
       }
-    }, 15000);
+    }, 60000);
     return () => {
       active = false;
       window.clearInterval(interval);
